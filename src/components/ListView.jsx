@@ -1,5 +1,18 @@
 import React from 'react';
-import { Check, Edit2, Trash2, Star, Bell, SearchX, StickyNote as StickyIcon, HelpCircle } from 'lucide-react';
+import {
+  Check,
+  Edit2,
+  Trash2,
+  Star,
+  Bell,
+  SearchX,
+  StickyNote as StickyIcon,
+  HelpCircle,
+  Pin,
+  Archive,
+  ListChecks,
+  Code2,
+} from 'lucide-react';
 import { CATEGORY_COLORS, PRIORITY_CONFIG, PROJECT_COLORS } from '../constants';
 import { useNotes } from '../context/NotesContext';
 import { useProjects } from '../context/ProjectsContext';
@@ -13,6 +26,8 @@ export function ListView() {
     filteredNotes,
     toggleNoteDone,
     toggleDoToday,
+    togglePinNote,
+    archiveNote,
     requestDeleteNote,
     setEditingNote,
     openNoteViewer,
@@ -176,6 +191,28 @@ export function ListView() {
                     {note.title}
                   </span>
 
+                  {note.pinned && !isDone && (
+                    <span className="note-pinned-pill list-badge">
+                      <Pin size={9} />
+                      <span>Pinned</span>
+                    </span>
+                  )}
+
+                  {Array.isArray(note.subtasks) && note.subtasks.length > 0 && (
+                    <span className="note-subtasks-pill list-badge">
+                      <ListChecks size={9} />
+                      <span>
+                        {note.subtasks.filter((s) => s.done).length}/{note.subtasks.length}
+                      </span>
+                    </span>
+                  )}
+
+                  {note.snippet && note.snippet.trim() && (
+                    <span className="note-snippet-pill list-badge" title="Includes snippet">
+                      <Code2 size={9} />
+                    </span>
+                  )}
+
                   {isCarriedOver && (
                     <span className="carried-over-badge list-badge">Carried over</span>
                   )}
@@ -301,6 +338,28 @@ export function ListView() {
                 role="cell"
                 className="list-actions-cell"
               >
+                {isDone ? (
+                  <button
+                    type="button"
+                    className="note-action-icon-btn"
+                    onClick={() => archiveNote(note.id)}
+                    title="Move to Archive"
+                    aria-label="Archive note"
+                  >
+                    <Archive size={13} />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className={`note-action-icon-btn pin-note-btn ${note.pinned ? 'active' : ''}`}
+                    onClick={() => togglePinNote(note.id)}
+                    title={note.pinned ? 'Unpin from top' : 'Pin note to top'}
+                    aria-label={note.pinned ? 'Unpin from top' : 'Pin note to top'}
+                  >
+                    <Pin size={13} />
+                  </button>
+                )}
+
                 <button
                   type="button"
                   className={`note-action-icon-btn star-btn ${note.doToday ? 'active' : ''}`}

@@ -7,6 +7,7 @@ import { FilterBar } from './components/FilterBar';
 import { StickyWall } from './components/StickyWall';
 import { ListView } from './components/ListView';
 import { TodayView } from './components/TodayView';
+import { ArchiveView } from './components/ArchiveView';
 import { EditNoteModal } from './components/EditNoteModal';
 import { DeleteConfirmModal } from './components/DeleteConfirmModal';
 import { ProjectManager } from './components/ProjectManager';
@@ -19,7 +20,7 @@ import { useReminders } from './hooks/useReminders';
 function MainAppShell() {
   const {
     view,
-    notes,
+    activeNotes,
     updateNote,
     toggleNoteDone,
     setNoteReminder,
@@ -73,7 +74,7 @@ function MainAppShell() {
     dismissReminder,
     permission,
     requestNotificationPermission,
-  } = useReminders(notes, updateNote);
+  } = useReminders(activeNotes, updateNote);
 
   return (
     <div className="app-container">
@@ -94,15 +95,18 @@ function MainAppShell() {
       />
 
       <main className="main-content">
-        <QuickAdd
-          inputRef={quickAddInputRef}
-          onRequestPermission={requestNotificationPermission}
-        />
+        {view !== 'archive' && (
+          <QuickAdd
+            inputRef={quickAddInputRef}
+            onRequestPermission={requestNotificationPermission}
+          />
+        )}
         <FilterBar />
 
         {view === 'wall' && <StickyWall />}
         {view === 'list' && <ListView />}
         {view === 'today' && <TodayView />}
+        {view === 'archive' && <ArchiveView />}
       </main>
 
       <EditNoteModal onRequestPermission={requestNotificationPermission} />

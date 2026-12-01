@@ -92,3 +92,37 @@ export function getNoteRotation(id) {
 
 // New users start with a clean empty desk
 export const INITIAL_NOTES = [];
+
+export const BOARD_STYLES = [
+  { id: 'paper', label: 'Warm Paper' },
+  { id: 'dots', label: 'Dot Grid' },
+  { id: 'grid', label: 'Graph Grid' },
+  { id: 'cork', label: 'Cork Desk' },
+];
+
+export const NOTE_TEMPLATES = [
+  {
+    id: 'bug',
+    label: 'Bug Report',
+    category: 'Bug',
+    priority: 'High',
+    details: 'Steps to reproduce:\n1. \n\nExpected:\n\nActual:',
+    subtasks: ['Reproduce locally', 'Inspect logs / stack trace', 'Verify fix & add test'],
+  },
+  {
+    id: 'integration',
+    label: 'PR / Integration',
+    category: 'Integration',
+    priority: 'Medium',
+    details: 'Scope & endpoints:\n- ',
+    subtasks: ['Review contract & types', 'Test edge cases', 'Check mobile & dark theme'],
+  },
+  {
+    id: 'meeting',
+    label: 'Follow-up',
+    category: 'Pending Work',
+    priority: 'Medium',
+    details: 'Key decisions & owners:\n- ',
+    subtasks: ['Send summary notes', 'Confirm owner & deadline'],
+  },
+];

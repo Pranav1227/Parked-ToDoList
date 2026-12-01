@@ -1,5 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { X, Trash2, Clock, Calendar, Bell, Star, Edit2, Check } from 'lucide-react';
+import {
+  X,
+  Trash2,
+  Clock,
+  Calendar,
+  Bell,
+  Star,
+  Edit2,
+  Check,
+  Pin,
+  Archive,
+  Copy,
+  Code2,
+  ListChecks,
+} from 'lucide-react';
 import { CATEGORY_COLORS, PRIORITY_CONFIG, PROJECT_COLORS } from '../constants';
 import { useNotes } from '../context/NotesContext';
 import { useProjects } from '../context/ProjectsContext';
@@ -37,11 +51,15 @@ export function EditNoteModal({ onRequestPermission }) {
     updateNote,
     toggleNoteDone,
     toggleDoToday,
+    togglePinNote,
+    toggleSubtask,
+    archiveNote,
     requestDeleteNote,
     theme,
   } = useNotes();
 
   const { getProject } = useProjects();
+  const [copiedSnippet, setCopiedSnippet] = useState(false);
 
   // Keep synced with live store updates (e.g., Mark Done / Do Today inside view mode)
   const currentNote = editingNote
@@ -97,6 +115,17 @@ export function EditNoteModal({ onRequestPermission }) {
     new Date(currentNote.dueDate + 'T23:59:59').getTime() < Date.now();
   const reminderIsDue = Boolean(currentNote.remindAt) && isReminderDue(currentNote.remindAt) && !isDone;
   const hasContext = Boolean(currentNote.context && (currentNote.context.text || currentNote.context.link));
+  const subtasks = Array.isArray(currentNote.subtasks) ? currentNote.subtasks : [];
+  const completedSubtasks = subtasks.filter((s) => s.done).length;
+  const hasSnippet = Boolean(currentNote.snippet && currentNote.snippet.trim());
+
+  const handleCopySnippet = () => {
+    if (!hasSnippet) return;
+    navigator.clipboard.writeText(currentNote.snippet).then(() => {
+      setCopiedSnippet(true);
+      setTimeout(() => setCopiedSnippet(false), 1600);
+    });
+  };
 
   const handleSave = (updatedFields) => {
     updateNote(currentNote.id, updatedFields);
@@ -197,6 +226,24 @@ export function EditNoteModal({ onRequestPermission }) {
                   </button>
                   <button
                     type="button"
+                    className={`modal-action-icon-btn ${currentNote.pinned ? 'is-active-pin' : ''}`}
+                    onClick={() => togglePinNote(currentNote.id)}
+                    title={currentNote.pinned ? 'Unpin from top' : 'Pin note to top'}
+                    aria-label={currentNote.pinned ? 'Unpin note' : 'Pin note to top'}
+                  >
+                    <Pin size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className="modal-action-icon-btn"
+                    onClick={() => archiveNote(currentNote.id)}
+                    title="Archive note"
+                    aria-label="Archive note"
+                  >
+                    <Archive size={15} />
+                  </button>
+                  <button
+                    type="button"
                     className="modal-action-icon-btn"
                     onClick={() => setNoteModalMode('edit')}
                     title="Edit note"
@@ -246,14 +293,77 @@ export function EditNoteModal({ onRequestPermission }) {
                 )}
               </div>
 
+              {subtasks.length > 0 && (
+                <div className="note-viewer-checklist">
+                  <div className="note-viewer-section-header">
+                    <span className="note-viewer-section-title">
+                      <ListChecks size={14} />
+                      <span>Checklist ({completedSubtasks}/{subtasks.length})</span>
+                    </span>
+                    <div className="checklist-mini-bar" aria-hidden="true">
+                      <div
+                        className="checklist-mini-fill"
+                        style={{ width: `${(completedSubtasks / subtasks.length) * 100}%` }}
+                      />
+                    </div>
+                  </div>
+                  <div className="note-viewer-subtasks-list">
+                    {subtasks.map((sub) => (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        className={`note-viewer-subtask-item ${sub.done ? 'done' : ''}`}
+                        onClick={() => toggleSubtask(currentNote.id, sub.id)}
+                      >
+                        <span className={`sticky-custom-checkbox ${sub.done ? 'checked' : ''}`}>
+                          {sub.done && <Check size={11} strokeWidth={3} />}
+                        </span>
+                        <span className={`note-viewer-subtask-text ${sub.done ? 'struck' : ''}`}>
+                          {sub.text}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {hasSnippet && (
+                <div className="note-viewer-snippet">
+                  <div className="note-viewer-snippet-header">
+                    <span className="note-viewer-snippet-label">
+                      <Code2 size={13} />
+                      <span>Snippet</span>
+                    </span>
+                    <button
+                      type="button"
+                      className="snippet-copy-btn"
+                      onClick={handleCopySnippet}
+                    >
+                      {copiedSnippet ? <Check size={12} /> : <Copy size={12} />}
+                      <span>{copiedSnippet ? 'Copied' : 'Copy'}</span>
+                    </button>
+                  </div>
+                  <pre className="note-viewer-snippet-code">
+                    <code>{currentNote.snippet}</code>
+                  </pre>
+                </div>
+              )}
+
               {hasContext && (
                 <div className="note-viewer-context">
                   <ContextField context={currentNote.context} />
                 </div>
               )}
 
-              {(formattedDueDate || currentNote.remindAt || currentNote.doToday) && (
+              {(currentNote.pinned || formattedDueDate || currentNote.remindAt || currentNote.doToday) && (
                 <div className="note-viewer-meta-row">
+                  {currentNote.pinned && (
+                    <span className="note-viewer-meta-chip pinned">
+                      <Pin size={12} />
+                      <span>Pinned to top</span>
+                    </span>
+                  )}
+
                   {currentNote.doToday && (
                     <span className="note-viewer-meta-chip today">
                       <Star size={12} className="star-filled" />

@@ -14,7 +14,10 @@ import {
   Folder,
   Bell,
   HelpCircle,
+  Archive,
+  Palette,
 } from 'lucide-react';
+import { BOARD_STYLES } from '../constants';
 import { useNotes } from '../context/NotesContext';
 import { useProjects } from '../context/ProjectsContext';
 import { validateImportData } from '../utils/importValidation';
@@ -26,6 +29,8 @@ export function Header({ quickAddInputRef, permission, onRequestPermission }) {
     setView,
     theme,
     toggleTheme,
+    boardStyle,
+    setBoardStyle,
     searchQuery,
     setSearchQuery,
     isPipSupported,
@@ -34,6 +39,8 @@ export function Header({ quickAddInputRef, permission, onRequestPermission }) {
     exportNotes,
     importNotes,
     notes,
+    activeNotes,
+    archivedNotes,
     todayNotes,
     setIsGuideOpen,
   } = useNotes();
@@ -135,9 +142,8 @@ export function Header({ quickAddInputRef, permission, onRequestPermission }) {
           </div>
         </div>
 
-        {/* Actions & Utilities */}
-        <div className="header-actions">
-          {/* View Switcher: Wall | List | Today */}
+        {/* View Switcher Group: Wall | List | Today */}
+        <div className="header-nav-group">
           <div className="view-switcher" role="radiogroup" aria-label="View mode">
             <button
               type="button"
@@ -176,11 +182,14 @@ export function Header({ quickAddInputRef, permission, onRequestPermission }) {
               )}
             </button>
           </div>
+        </div>
 
-          {/* Manage Projects button */}
+        {/* Utility Icons Group */}
+        <div className="header-utility-group">
+          {/* Manage Projects button (shown inline on desktop, inside menu on smaller screens) */}
           <button
             type="button"
-            className="icon-btn"
+            className="icon-btn desktop-only-action"
             onClick={() => setIsManagingProjects(true)}
             title="Manage projects"
             aria-label="Manage projects"
@@ -188,11 +197,11 @@ export function Header({ quickAddInputRef, permission, onRequestPermission }) {
             <Folder size={17} />
           </button>
 
-          {/* Detached Desktop Sticky Window Toggle */}
+          {/* Detached Desktop Sticky Window Toggle (shown inline on desktop, inside menu on smaller screens) */}
           {isPipSupported && (
             <button
               type="button"
-              className={`icon-btn pin-btn ${pipWindow && !pipWindow.closed ? 'active' : ''}`}
+              className={`icon-btn pin-btn desktop-only-action ${pipWindow && !pipWindow.closed ? 'active' : ''}`}
               onClick={togglePipMode}
               title={
                 pipWindow && !pipWindow.closed
@@ -227,14 +236,14 @@ export function Header({ quickAddInputRef, permission, onRequestPermission }) {
             <HelpCircle size={17} />
           </button>
 
-          {/* Export / Import Menu */}
+          {/* Options, Board Style & Backup Menu */}
           <div className="menu-container" ref={menuRef}>
             <button
               type="button"
               className="icon-btn"
               onClick={() => setMenuOpen((prev) => !prev)}
-              title="Backup & Restore (JSON)"
-              aria-label="Backup and options menu"
+              title="Options, Archive & Backup"
+              aria-label="Options and backup menu"
               aria-expanded={menuOpen}
             >
               <MoreVertical size={17} />
@@ -258,6 +267,38 @@ export function Header({ quickAddInputRef, permission, onRequestPermission }) {
                 <button
                   type="button"
                   className="menu-item"
+                  onClick={() => {
+                    setView('archive');
+                    setMenuOpen(false);
+                  }}
+                  role="menuitem"
+                >
+                  <Archive size={15} />
+                  <span>Archive ({archivedNotes.length})</span>
+                </button>
+
+                {isPipSupported && (
+                  <button
+                    type="button"
+                    className="menu-item"
+                    onClick={() => {
+                      togglePipMode();
+                      setMenuOpen(false);
+                    }}
+                    role="menuitem"
+                  >
+                    <Pin size={15} />
+                    <span>
+                      {pipWindow && !pipWindow.closed
+                        ? 'Close Sticky Window'
+                        : 'Open Sticky Window'}
+                    </span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  className="menu-item"
                   onClick={async () => {
                     if (onRequestPermission) {
                       await onRequestPermission();
@@ -272,6 +313,27 @@ export function Header({ quickAddInputRef, permission, onRequestPermission }) {
                       : 'Enable Desktop Alerts'}
                   </span>
                 </button>
+
+                <div className="menu-divider" />
+
+                <div className="menu-board-style-section">
+                  <div className="menu-board-style-label">
+                    <Palette size={13} />
+                    <span>Board Texture</span>
+                  </div>
+                  <div className="menu-board-style-grid">
+                    {BOARD_STYLES.map((styleOpt) => (
+                      <button
+                        key={styleOpt.id}
+                        type="button"
+                        className={`board-style-chip ${boardStyle === styleOpt.id ? 'active' : ''}`}
+                        onClick={() => setBoardStyle(styleOpt.id)}
+                      >
+                        {styleOpt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
                 <div className="menu-divider" />
 
@@ -300,7 +362,7 @@ export function Header({ quickAddInputRef, permission, onRequestPermission }) {
 
                 <div className="menu-divider" />
                 <div style={{ padding: '6px 12px', fontSize: '11px', color: 'var(--text-secondary)' }}>
-                  Total: {notes.length} notes · {todayNotes.length} for today
+                  Active: {activeNotes.length} · Today: {todayNotes.length} · Archived: {archivedNotes.length}
                 </div>
               </div>
             )}

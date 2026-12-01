@@ -1,5 +1,16 @@
 import React, { useState } from 'react';
-import { Check, Edit2, Trash2, Calendar, Star, Bell } from 'lucide-react';
+import {
+  Check,
+  Edit2,
+  Trash2,
+  Calendar,
+  Star,
+  Bell,
+  Pin,
+  Archive,
+  ListChecks,
+  Code2,
+} from 'lucide-react';
 import { CATEGORY_COLORS, PRIORITY_CONFIG, PROJECT_COLORS } from '../constants';
 import { useNotes } from '../context/NotesContext';
 import { useProjects } from '../context/ProjectsContext';
@@ -22,6 +33,8 @@ export function StickyNote({
     theme,
     toggleNoteDone,
     toggleDoToday,
+    togglePinNote,
+    archiveNote,
     requestDeleteNote,
     setEditingNote,
     openNoteViewer,
@@ -70,6 +83,9 @@ export function StickyNote({
   // Due reminder check
   const reminderIsDue = Boolean(note.remindAt) && isReminderDue(note.remindAt) && !isDone;
   const hasContext = Boolean(note.context && (note.context.text || note.context.link));
+  const subtasks = Array.isArray(note.subtasks) ? note.subtasks : [];
+  const subtasksDone = subtasks.filter((s) => s.done).length;
+  const hasSnippet = Boolean(note.snippet && note.snippet.trim());
   const isSelected = selectedNoteIds.includes(note.id);
 
   const handleCardClick = (e) => {
@@ -157,6 +173,35 @@ export function StickyNote({
             </button>
           ) : (
             <div className="sticky-note-actions">
+              {/* Pin to top (for active notes) or Archive (when Done) */}
+              {isDone ? (
+                <button
+                  type="button"
+                  className="note-action-icon-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    archiveNote(note.id);
+                  }}
+                  title="Move to Archive"
+                  aria-label="Archive note"
+                >
+                  <Archive size={13} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={`note-action-icon-btn pin-note-btn ${note.pinned ? 'active' : ''}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    togglePinNote(note.id);
+                  }}
+                  title={note.pinned ? 'Unpin from top' : 'Pin note to top'}
+                  aria-label={note.pinned ? 'Unpin from top' : 'Pin note to top'}
+                >
+                  <Pin size={13} />
+                </button>
+              )}
+
               {/* Do Today star toggle */}
               <button
                 type="button"
@@ -249,6 +294,32 @@ export function StickyNote({
             />
             {priorityConfig.label}
           </span>
+
+          {/* Pinned badge */}
+          {note.pinned && !isDone && (
+            <span className="note-pinned-pill" title="Pinned to top">
+              <Pin size={10} />
+              <span>Pinned</span>
+            </span>
+          )}
+
+          {/* Checklist progress pill */}
+          {subtasks.length > 0 && (
+            <span
+              className={`note-subtasks-pill ${subtasksDone === subtasks.length ? 'complete' : ''}`}
+              title={`${subtasksDone} of ${subtasks.length} checklist items done`}
+            >
+              <ListChecks size={10} />
+              <span>{subtasksDone}/{subtasks.length}</span>
+            </span>
+          )}
+
+          {/* Code snippet pill */}
+          {hasSnippet && (
+            <span className="note-snippet-pill" title="Includes code/command snippet (click note to view & copy)">
+              <Code2 size={10} />
+            </span>
+          )}
 
           {/* Carried over tag */}
           {isCarriedOver && (

@@ -5,7 +5,7 @@ import { useNotes } from '../context/NotesContext';
 import { getLocalDateString } from '../utils/dateValidation';
 
 export function TodayView() {
-  const { notes, clearToday } = useNotes();
+  const { todayNotes, clearToday } = useNotes();
   const [currentDateStr, setCurrentDateStr] = useState(() => getLocalDateString());
 
   // Periodically and on focus re-check current date for midnight rollover
@@ -25,19 +25,9 @@ export function TodayView() {
     };
   }, [currentDateStr]);
 
-  const rawTodayNotes = notes.filter((n) => n.doToday);
-  const doneCount = rawTodayNotes.filter((n) => n.status === 'Done').length;
-  const totalCount = rawTodayNotes.length;
+  const doneCount = todayNotes.filter((n) => n.status === 'Done').length;
+  const totalCount = todayNotes.length;
   const isOverRecommended = totalCount > 3;
-
-  // Completed notes sink to the bottom (BUG-08)
-  const todayNotes = [...rawTodayNotes].sort((a, b) => {
-    const aDone = a.status === 'Done';
-    const bDone = b.status === 'Done';
-    if (aDone && !bDone) return 1;
-    if (!aDone && bDone) return -1;
-    return (a.order ?? 0) - (b.order ?? 0);
-  });
 
   const formattedDate = new Date().toLocaleDateString(undefined, {
     weekday: 'long',

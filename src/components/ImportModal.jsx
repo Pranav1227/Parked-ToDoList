@@ -33,7 +33,7 @@ export function ImportModal({ importData, existingNotes, onConfirm, onCancel }) 
         </button>
 
         <div className="delete-confirm-header">
-          <div className="delete-confirm-icon-badge" style={{ backgroundColor: 'var(--accent-light, rgba(20, 110, 80, 0.1))', color: 'var(--accent)' }}>
+          <div className="delete-confirm-icon-badge" style={{ backgroundColor: 'var(--accent-focus)', color: 'var(--accent)' }}>
             <Upload size={22} strokeWidth={2.2} />
           </div>
           <div>
@@ -47,7 +47,7 @@ export function ImportModal({ importData, existingNotes, onConfirm, onCancel }) 
         </div>
 
         {duplicateCount > 0 && (
-          <div style={{ marginBottom: '16px', padding: '10px 12px', background: 'var(--bg-secondary, #f8fafc)', borderRadius: '6px', border: '1px solid var(--border)' }}>
+          <div style={{ marginBottom: '12px', padding: '12px', background: 'var(--bg-surface-subtle)', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
             <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '4px' }}>
               {duplicateCount} existing {duplicateCount === 1 ? 'note shares' : 'notes share'} the same ID
             </div>

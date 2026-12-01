@@ -30,12 +30,27 @@
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
     <script>
-      // Register service worker for PWA support
+      // Register service worker with immediate update detection for new deployments
       if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
         window.addEventListener('load', () => {
-          navigator.serviceWorker.register('/sw.js').catch(() => {
-            // Ignore SW errors in dev / unsupported environments
+          let refreshing = false;
+          const hadController = Boolean(navigator.serviceWorker.controller);
+
+          navigator.serviceWorker.addEventListener('controllerchange', () => {
+            if (hadController && !refreshing) {
+              refreshing = true;
+              window.location.reload();
+            }
           });
+
+          navigator.serviceWorker
+            .register('/sw.js', { updateViaCache: 'none' })
+            .then((reg) => {
+              reg.update().catch(() => {});
+            })
+            .catch(() => {
+              // Ignore SW errors in dev / unsupported environments
+            });
         });
       }
     </script>

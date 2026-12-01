@@ -11,6 +11,9 @@ const STORAGE_KEY_THEME = 'taskdock_theme_v1';
 const STORAGE_KEY_THEME_LEGACY = 'parked_theme_v1';
 const STORAGE_KEY_VIEW = 'taskdock_view_v1';
 const STORAGE_KEY_VIEW_LEGACY = 'parked_view_v1';
+const STORAGE_KEY_BOARD_STYLE = 'taskdock_board_style_v1';
+
+const VALID_BOARD_STYLES = ['paper', 'dots', 'grid', 'cork'];
 
 const NotesContext = createContext(null);
 
@@ -22,10 +25,16 @@ export function NotesProvider({ children, projects = [], setProjects, registerOn
     return 'light';
   });
 
-  // View state: 'wall' | 'list' | 'today'
+  // Board desk texture style: 'paper' | 'dots' | 'grid' | 'cork'
+  const [boardStyle, setBoardStyle] = useState(() => {
+    const saved = getSafeStorageItem(STORAGE_KEY_BOARD_STYLE, 'paper');
+    return VALID_BOARD_STYLES.includes(saved) ? saved : 'paper';
+  });
+
+  // View state: 'wall' | 'list' | 'today' | 'archive'
   const [view, setView] = useState(() => {
     const saved = getSafeStorageItem(STORAGE_KEY_VIEW, null) || getSafeStorageItem(STORAGE_KEY_VIEW_LEGACY, 'wall');
-    if (saved === 'list' || saved === 'today' || saved === 'wall') return saved;
+    if (saved === 'list' || saved === 'today' || saved === 'wall' || saved === 'archive') return saved;
     return 'wall';
   });
 
@@ -136,6 +145,12 @@ export function NotesProvider({ children, projects = [], setProjects, registerOn
     }
   }, [theme, pipWindow]);
 
+  // Sync board style attribute to <html> element
+  useEffect(() => {
+    document.documentElement.setAttribute('data-board', boardStyle);
+    setSafeStorageItem(STORAGE_KEY_BOARD_STYLE, boardStyle);
+  }, [boardStyle]);
+
   // Sync view preference
   useEffect(() => {
     setSafeStorageItem(STORAGE_KEY_VIEW, view);
@@ -212,6 +227,11 @@ export function NotesProvider({ children, projects = [], setProjects, registerOn
       remindAt: data.remindAt || null,
       savedRemindAt: null,
       reminderFired: false,
+      subtasks: Array.isArray(data.subtasks) ? data.subtasks : [],
+      snippet: typeof data.snippet === 'string' ? data.snippet : '',
+      pinned: Boolean(data.pinned),
+      archived: false,
+      archivedAt: null,
     };
 
     setNotes((prevNotes) => {
@@ -298,6 +318,90 @@ export function NotesProvider({ children, projects = [], setProjects, registerOn
     setNotes((prevNotes) =>
       prevNotes.map((n) => (n.doToday ? { ...n, doToday: false, doTodayDate: null } : n))
     );
+  }, []);
+
+  // Pin / Unpin note to top
+  const togglePinNote = useCallback((id) => {
+    setNotes((prevNotes) =>
+      prevNotes.map((n) => (n.id === id ? { ...n, pinned: !n.pinned } : n))
+    );
+  }, []);
+
+  // Toggle individual checklist subtask
+  const toggleSubtask = useCallback((noteId, subtaskId) => {
+    setNotes((prevNotes) =>
+      prevNotes.map((n) => {
+        if (n.id !== noteId || !Array.isArray(n.subtasks)) return n;
+        return {
+          ...n,
+          updatedAt: new Date().toISOString(),
+          subtasks: n.subtasks.map((st) =>
+            st.id === subtaskId ? { ...st, done: !st.done } : st
+          ),
+        };
+      })
+    );
+  }, []);
+
+  // Archive / Restore notes
+  const archiveNote = useCallback((id) => {
+    setNotes((prevNotes) =>
+      prevNotes.map((n) => {
+        if (n.id !== id) return n;
+        return {
+          ...n,
+          archived: true,
+          archivedAt: new Date().toISOString(),
+          pinned: false,
+          doToday: false,
+          doTodayDate: null,
+          savedRemindAt: n.remindAt || n.savedRemindAt || null,
+          remindAt: null,
+          reminderFired: false,
+        };
+      })
+    );
+    setEditingNoteState((current) => (current?.id === id ? null : current));
+  }, []);
+
+  const restoreNote = useCallback((id) => {
+    setNotes((prevNotes) =>
+      prevNotes.map((n) =>
+        n.id === id
+          ? {
+              ...n,
+              archived: false,
+              archivedAt: null,
+            }
+          : n
+      )
+    );
+  }, []);
+
+  const archiveCompletedNotes = useCallback(() => {
+    const nowIso = new Date().toISOString();
+    setNotes((prevNotes) =>
+      prevNotes.map((n) => {
+        if (!n.archived && n.status === 'Done') {
+          return {
+            ...n,
+            archived: true,
+            archivedAt: nowIso,
+            pinned: false,
+            doToday: false,
+            doTodayDate: null,
+            savedRemindAt: n.remindAt || n.savedRemindAt || null,
+            remindAt: null,
+            reminderFired: false,
+          };
+        }
+        return n;
+      })
+    );
+  }, []);
+
+  const clearArchive = useCallback(() => {
+    setNotes((prevNotes) => prevNotes.filter((n) => !n.archived));
   }, []);
 
   // Reminders
@@ -521,23 +625,48 @@ export function NotesProvider({ children, projects = [], setProjects, registerOn
 
   const clearProjectFilters = useCallback(() => setSelectedProjects([]), []);
 
-  // Filtered & Sorted Notes
+  const activeNotes = useMemo(() => notes.filter((n) => !n.archived), [notes]);
+
+  const archivedNotes = useMemo(() => {
+    return notes
+      .filter((n) => n.archived)
+      .sort(
+        (a, b) =>
+          new Date(b.archivedAt || b.updatedAt || b.createdAt || 0).getTime() -
+          new Date(a.archivedAt || a.updatedAt || a.createdAt || 0).getTime()
+      );
+  }, [notes]);
+
+  // Filtered & Sorted Notes (active non-archived notes)
   const filteredNotes = useMemo(() => {
     const projectMap = new Map((projects || []).map((p) => [p.id, p.name.toLowerCase()]));
 
-    let result = notes.filter((n) => {
-      // Search query across title, details, category, project name, context text, context link
+    let result = activeNotes.filter((n) => {
+      // Search query across title, details, snippet, subtasks, category, project name, context text, context link
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase();
         const inTitle = n.title?.toLowerCase().includes(query);
         const inDetails = n.details?.toLowerCase().includes(query);
+        const inSnippet = n.snippet?.toLowerCase().includes(query);
+        const inSubtasks = Array.isArray(n.subtasks)
+          ? n.subtasks.some((s) => s.text?.toLowerCase().includes(query))
+          : false;
         const inCategory = n.category?.toLowerCase().includes(query);
         const projectName = n.project ? projectMap.get(n.project) : '';
         const inProject = projectName ? projectName.includes(query) : false;
         const inContextText = n.context?.text ? n.context.text.toLowerCase().includes(query) : false;
         const inContextLink = n.context?.link ? n.context.link.toLowerCase().includes(query) : false;
 
-        if (!inTitle && !inDetails && !inCategory && !inProject && !inContextText && !inContextLink) {
+        if (
+          !inTitle &&
+          !inDetails &&
+          !inSnippet &&
+          !inSubtasks &&
+          !inCategory &&
+          !inProject &&
+          !inContextText &&
+          !inContextLink
+        ) {
           return false;
         }
       }
@@ -568,13 +697,19 @@ export function NotesProvider({ children, projects = [], setProjects, registerOn
       return true;
     });
 
-    // Sorting
+    // Sorting: Done notes sink to bottom; pinned active notes stay at top
     result.sort((a, b) => {
-      // Done notes always fade and move to the bottom
       const aDone = a.status === 'Done';
       const bDone = b.status === 'Done';
       if (aDone && !bDone) return 1;
       if (!aDone && bDone) return -1;
+
+      if (!aDone && !bDone) {
+        const aPinned = Boolean(a.pinned);
+        const bPinned = Boolean(b.pinned);
+        if (aPinned && !bPinned) return -1;
+        if (!aPinned && bPinned) return 1;
+      }
 
       if (sortBy === 'newest') {
         return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
@@ -600,11 +735,11 @@ export function NotesProvider({ children, projects = [], setProjects, registerOn
     });
 
     return result;
-  }, [notes, projects, searchQuery, selectedCategories, selectedPriorities, statusFilter, selectedProjects, sortBy]);
+  }, [activeNotes, projects, searchQuery, selectedCategories, selectedPriorities, statusFilter, selectedProjects, sortBy]);
 
-  // Today notes - completed tasks sink to the bottom
+  // Today notes - active, completed tasks sink to the bottom
   const todayNotes = useMemo(() => {
-    return [...notes]
+    return activeNotes
       .filter((n) => n.doToday)
       .sort((a, b) => {
         const aDone = a.status === 'Done';
@@ -613,7 +748,7 @@ export function NotesProvider({ children, projects = [], setProjects, registerOn
         if (!aDone && bDone) return -1;
         return (a.order ?? 0) - (b.order ?? 0);
       });
-  }, [notes]);
+  }, [activeNotes]);
 
   // Reset all filters
   const resetFilters = useCallback(() => {
@@ -782,10 +917,14 @@ export function NotesProvider({ children, projects = [], setProjects, registerOn
 
   const value = {
     notes,
+    activeNotes,
+    archivedNotes,
     filteredNotes,
     todayNotes,
     theme,
     toggleTheme,
+    boardStyle,
+    setBoardStyle,
     view,
     setView,
     searchQuery,
@@ -830,6 +969,12 @@ export function NotesProvider({ children, projects = [], setProjects, registerOn
     dismissUndo,
     toggleNoteDone,
     toggleDoToday,
+    togglePinNote,
+    toggleSubtask,
+    archiveNote,
+    restoreNote,
+    archiveCompletedNotes,
+    clearArchive,
     clearToday,
     setNoteReminder,
     clearNoteReminder,

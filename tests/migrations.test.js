@@ -97,5 +97,33 @@ describe('Data Migrations', () => {
     expect(normalized.status).toBe('Pending');
     expect(normalized.id).toBeDefined();
     expect(normalized.rotation).toBeDefined();
+    expect(normalized.subtasks).toEqual([]);
+    expect(normalized.snippet).toBe('');
+    expect(normalized.pinned).toBe(false);
+    expect(normalized.archived).toBe(false);
+  });
+
+  it('normalizes subtasks, snippet, pinned, and archived fields safely', () => {
+    const rich = normalizeNoteToV2({
+      title: 'Rich Note',
+      snippet: 'npm run build',
+      pinned: true,
+      archived: true,
+      archivedAt: '2026-12-01T10:00:00.000Z',
+      subtasks: [
+        { id: 's1', text: 'Step 1', done: true },
+        { text: '   ' }, // empty should be filtered out
+        { text: 'Step 2', done: false },
+      ],
+    });
+
+    expect(rich.snippet).toBe('npm run build');
+    expect(rich.pinned).toBe(true);
+    expect(rich.archived).toBe(true);
+    expect(rich.archivedAt).toBe('2026-12-01T10:00:00.000Z');
+    expect(rich.subtasks.length).toBe(2);
+    expect(rich.subtasks[0]).toEqual({ id: 's1', text: 'Step 1', done: true });
+    expect(rich.subtasks[1].text).toBe('Step 2');
+    expect(rich.subtasks[1].done).toBe(false);
   });
 });

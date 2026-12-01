@@ -8,7 +8,7 @@ import { CATEGORY_COLORS, PROJECT_COLORS } from '../constants';
 export function PipPortal() {
   const {
     pipWindow,
-    notes,
+    activeNotes,
     todayNotes,
     addNote,
     toggleNoteDone,
@@ -20,14 +20,18 @@ export function PipPortal() {
   const [activeTab, setActiveTab] = useState('today'); // 'today' | 'all'
 
   const allSortedNotes = useMemo(() => {
-    return [...notes].sort((a, b) => {
+    return [...activeNotes].sort((a, b) => {
       const aDone = a.status === 'Done';
       const bDone = b.status === 'Done';
       if (aDone && !bDone) return 1;
       if (!aDone && bDone) return -1;
+      const aPinned = Boolean(a.pinned);
+      const bPinned = Boolean(b.pinned);
+      if (aPinned && !bPinned) return -1;
+      if (!aPinned && bPinned) return 1;
       return (a.order ?? 0) - (b.order ?? 0);
     });
-  }, [notes]);
+  }, [activeNotes]);
 
   if (!pipWindow || pipWindow.closed) return null;
 

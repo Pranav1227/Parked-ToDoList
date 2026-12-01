@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { ArrowUpDown, Check, ChevronDown, CheckSquare, Trash2, X } from 'lucide-react';
+import { ArrowUpDown, Check, ChevronDown, CheckSquare, Trash2, X, Archive } from 'lucide-react';
 import { CATEGORIES, CATEGORY_COLORS, PRIORITIES, PRIORITY_CONFIG, STATUSES, PROJECT_COLORS } from '../constants';
 import { useNotes } from '../context/NotesContext';
 import { useProjects } from '../context/ProjectsContext';
@@ -11,7 +11,9 @@ import { Popover } from './common/Popover';
 export function FilterBar() {
   const {
     view,
-    notes,
+    setView,
+    activeNotes,
+    archivedNotes,
     filteredNotes,
     todayNotes,
     statusFilter,
@@ -37,19 +39,26 @@ export function FilterBar() {
     selectNotes,
     clearSelection,
     requestBulkDeleteNotes,
+    archiveCompletedNotes,
   } = useNotes();
 
   const { projects, getProject } = useProjects();
   const [isSortOpen, setIsSortOpen] = useState(false);
   const sortTriggerRef = useRef(null);
 
-  // Status counts
+  if (view === 'archive') {
+    return null;
+  }
+
+  const doneCount = activeNotes.filter((n) => n.status === 'Done').length;
+
+  // Status counts (based on active non-archived notes)
   const statusOptions = [
-    { value: 'All', label: 'All', count: notes.length },
+    { value: 'All', label: 'All', count: activeNotes.length },
     ...STATUSES.map((st) => ({
       value: st,
       label: st,
-      count: notes.filter((n) => n.status === st).length,
+      count: activeNotes.filter((n) => n.status === st).length,
     })),
   ];
 
@@ -58,7 +67,7 @@ export function FilterBar() {
     id: cat,
     label: cat,
     dotColor: CATEGORY_COLORS[cat]?.light || '#FFF1A8',
-    count: notes.filter((n) => n.category === cat).length,
+    count: activeNotes.filter((n) => n.category === cat).length,
   }));
 
   // Priority options with counts
@@ -66,7 +75,7 @@ export function FilterBar() {
     id: p,
     label: p,
     dotColor: PRIORITY_CONFIG[p]?.color,
-    count: notes.filter((n) => n.priority === p).length,
+    count: activeNotes.filter((n) => n.priority === p).length,
   }));
 
   // Project options with counts
@@ -75,13 +84,13 @@ export function FilterBar() {
       id: 'none',
       label: 'No project',
       dotColor: null,
-      count: notes.filter((n) => !n.project).length,
+      count: activeNotes.filter((n) => !n.project).length,
     },
     ...projects.map((proj) => ({
       id: proj.id,
       label: proj.name,
       dotColor: PROJECT_COLORS[proj.colorIndex % 8]?.dot || '#64748B',
-      count: notes.filter((n) => n.project === proj.id).length,
+      count: activeNotes.filter((n) => n.project === proj.id).length,
     })),
   ];
 
@@ -209,27 +218,57 @@ export function FilterBar() {
           </div>
         </div>
 
-        {/* Right Section: Notes Count, Multi-Select Toggle & Sort Dropdown */}
+        {/* Right Section: Notes Count, Archive Actions, Multi-Select Toggle & Sort Dropdown */}
         <div className="toolbar-right-cluster">
           <span className="toolbar-count-text">
-            Showing {filteredNotes.length} of {notes.length} {notes.length === 1 ? 'note' : 'notes'}
+            <span className="toolbar-count-prefix">Showing </span>
+            {filteredNotes.length} of {activeNotes.length} {activeNotes.length === 1 ? 'note' : 'notes'}
           </span>
 
-          {notes.length > 0 && (
-            <button
-              type="button"
-              className={`toolbar-select-btn ${isSelectionMode ? 'active' : ''}`}
-              onClick={toggleSelectionMode}
-              aria-pressed={isSelectionMode}
-              title={isSelectionMode ? 'Exit selection mode (Esc)' : 'Select multiple notes to delete'}
-            >
-              <CheckSquare size={14} />
-              <span>{isSelectionMode ? 'Selecting' : 'Select'}</span>
-            </button>
+          {(doneCount > 0 || archivedNotes.length > 0) && (
+            <div className="toolbar-archive-actions">
+              {doneCount > 0 && (
+                <button
+                  type="button"
+                  className="toolbar-select-btn"
+                  onClick={archiveCompletedNotes}
+                  title={`Move ${doneCount} completed ${doneCount === 1 ? 'note' : 'notes'} to Archive`}
+                >
+                  <Archive size={13} />
+                  <span>Archive Done ({doneCount})</span>
+                </button>
+              )}
+
+              {archivedNotes.length > 0 && (
+                <button
+                  type="button"
+                  className="toolbar-select-btn"
+                  onClick={() => setView('archive')}
+                  title="View archived notes"
+                >
+                  <Archive size={13} />
+                  <span>Archive ({archivedNotes.length})</span>
+                </button>
+              )}
+            </div>
           )}
 
-          {/* Sort Dropdown */}
-          <div className="sort-dropdown-anchor">
+          <div className="toolbar-primary-actions">
+            {activeNotes.length > 0 && (
+              <button
+                type="button"
+                className={`toolbar-select-btn ${isSelectionMode ? 'active' : ''}`}
+                onClick={toggleSelectionMode}
+                aria-pressed={isSelectionMode}
+                title={isSelectionMode ? 'Exit selection mode (Esc)' : 'Select multiple notes to delete'}
+              >
+                <CheckSquare size={14} />
+                <span>{isSelectionMode ? 'Selecting' : 'Select'}</span>
+              </button>
+            )}
+
+            {/* Sort Dropdown */}
+            <div className="sort-dropdown-anchor">
             <button
               ref={sortTriggerRef}
               type="button"
@@ -274,6 +313,7 @@ export function FilterBar() {
                 })}
               </div>
             </Popover>
+          </div>
           </div>
         </div>
       </div>

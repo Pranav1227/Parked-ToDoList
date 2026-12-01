@@ -40,6 +40,20 @@ export function normalizeNoteToV2(rawNote, index = 0) {
     remindAt: rawNote.remindAt || null,
     savedRemindAt: rawNote.savedRemindAt || null,
     reminderFired: Boolean(rawNote.reminderFired),
+    // Phase 3 additions: subtasks, snippet, pin-to-top, archive
+    subtasks: Array.isArray(rawNote.subtasks)
+      ? rawNote.subtasks
+          .filter((s) => s && typeof s === 'object' && String(s.text || '').trim())
+          .map((s, idx) => ({
+            id: String(s.id || `sub-${Date.now()}-${idx}`),
+            text: String(s.text).trim().slice(0, 160),
+            done: Boolean(s.done),
+          }))
+      : [],
+    snippet: typeof rawNote.snippet === 'string' ? rawNote.snippet.slice(0, 2000) : '',
+    pinned: Boolean(rawNote.pinned),
+    archived: Boolean(rawNote.archived),
+    archivedAt: rawNote.archivedAt || null,
   };
 }
 

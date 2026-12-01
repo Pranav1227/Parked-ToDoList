@@ -11,6 +11,10 @@ import {
   Plus,
   Check,
   FileText,
+  Pin,
+  Code2,
+  ListChecks,
+  Sparkles,
 } from 'lucide-react';
 import {
   CATEGORIES,
@@ -19,6 +23,7 @@ import {
   PRIORITY_CONFIG,
   PROJECT_COLORS,
   STATUSES,
+  NOTE_TEMPLATES,
 } from '../constants';
 import { useProjects } from '../context/ProjectsContext';
 import { SelectPopover } from './common/SelectPopover';
@@ -63,8 +68,15 @@ export function NoteForm({
   const [contextText, setContextText] = useState(() => initialNote?.context?.text || '');
   const [contextLink, setContextLink] = useState(() => initialNote?.context?.link || '');
   const [doToday, setDoToday] = useState(() => Boolean(initialNote?.doToday));
+  const [pinned, setPinned] = useState(() => Boolean(initialNote?.pinned));
   const [dueDate, setDueDate] = useState(() => initialNote?.dueDate || '');
   const [remindAt, setRemindAt] = useState(() => initialNote?.remindAt || null);
+  const [subtasks, setSubtasks] = useState(() =>
+    Array.isArray(initialNote?.subtasks) ? initialNote.subtasks : []
+  );
+  const [newSubtaskText, setNewSubtaskText] = useState('');
+  const [snippet, setSnippet] = useState(() => initialNote?.snippet || '');
+  const [showSnippetInput, setShowSnippetInput] = useState(() => Boolean(initialNote?.snippet));
 
   // Validation & feedback state
   const [inlineError, setInlineError] = useState('');
@@ -84,13 +96,17 @@ export function NoteForm({
     contextText: initialNote?.context?.text || '',
     contextLink: initialNote?.context?.link || '',
     doToday: Boolean(initialNote?.doToday),
+    pinned: Boolean(initialNote?.pinned),
     dueDate: initialNote?.dueDate || '',
     remindAt: initialNote?.remindAt || null,
+    subtasksJson: JSON.stringify(Array.isArray(initialNote?.subtasks) ? initialNote.subtasks : []),
+    snippet: initialNote?.snippet || '',
   });
 
   // Re-sync when initialNote changes in modal modes
   useEffect(() => {
     if (initialNote && isModalMode) {
+      const initSubtasks = Array.isArray(initialNote.subtasks) ? initialNote.subtasks : [];
       setTitle(initialNote.title || '');
       setDetails(initialNote.details || '');
       setCategory(initialNote.category || 'Idea');
@@ -100,8 +116,13 @@ export function NoteForm({
       setContextText(initialNote.context?.text || '');
       setContextLink(initialNote.context?.link || '');
       setDoToday(Boolean(initialNote.doToday));
+      setPinned(Boolean(initialNote.pinned));
       setDueDate(initialNote.dueDate || '');
       setRemindAt(initialNote.remindAt || null);
+      setSubtasks(initSubtasks);
+      setNewSubtaskText('');
+      setSnippet(initialNote.snippet || '');
+      setShowSnippetInput(Boolean(initialNote.snippet));
       setInlineError('');
       setInlineWarning('');
 
@@ -115,8 +136,11 @@ export function NoteForm({
         contextText: initialNote.context?.text || '',
         contextLink: initialNote.context?.link || '',
         doToday: Boolean(initialNote.doToday),
+        pinned: Boolean(initialNote.pinned),
         dueDate: initialNote.dueDate || '',
         remindAt: initialNote.remindAt || null,
+        subtasksJson: JSON.stringify(initSubtasks),
+        snippet: initialNote.snippet || '',
       };
     }
   }, [initialNote, isModalMode]);
@@ -134,7 +158,9 @@ export function NoteForm({
     contextText.trim() ||
     contextLink.trim() ||
     dueDate ||
-    remindAt
+    remindAt ||
+    subtasks.length > 0 ||
+    snippet.trim()
   );
 
   // Is the form dirty? (BUG-09: create mode doesn't trigger ghost discard on empty content)
@@ -150,8 +176,11 @@ export function NoteForm({
         contextText !== initialValuesRef.current.contextText ||
         contextLink !== initialValuesRef.current.contextLink ||
         doToday !== initialValuesRef.current.doToday ||
+        pinned !== initialValuesRef.current.pinned ||
         dueDate !== initialValuesRef.current.dueDate ||
-        remindAt !== initialValuesRef.current.remindAt
+        remindAt !== initialValuesRef.current.remindAt ||
+        JSON.stringify(subtasks) !== initialValuesRef.current.subtasksJson ||
+        snippet !== initialValuesRef.current.snippet
       );
 
   // Global Ctrl+Enter / Cmd+Enter handler for forms & textareas (BUG-06)
@@ -285,10 +314,13 @@ export function NoteForm({
       project: selectedProjectId || null,
       context: hasContext ? { text: contextText.trim(), link: contextLink.trim() } : null,
       doToday,
+      pinned,
       dueDate: dueDate || '',
       remindAt: finalRemindAt,
       savedRemindAt: finalSavedRemindAt,
       completedAt: finalCompletedAt,
+      subtasks,
+      snippet: snippet.trim(),
       reminderFired:
         finalRemindAt && finalRemindAt !== initialNote?.remindAt
           ? false
@@ -350,6 +382,52 @@ export function NoteForm({
       setShowDiscardConfirm(true);
     } else {
       if (onCancel) onCancel();
+    }
+  };
+
+  const handleAddSubtask = () => {
+    const trimmed = newSubtaskText.trim().slice(0, 160);
+    if (!trimmed) return;
+    setSubtasks((prev) => [
+      ...prev,
+      {
+        id: `sub-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+        text: trimmed,
+        done: false,
+      },
+    ]);
+    setNewSubtaskText('');
+  };
+
+  const handleToggleSubtaskDraft = (subId) => {
+    setSubtasks((prev) =>
+      prev.map((s) => (s.id === subId ? { ...s, done: !s.done } : s))
+    );
+  };
+
+  const handleRemoveSubtaskDraft = (subId) => {
+    setSubtasks((prev) => prev.filter((s) => s.id !== subId));
+  };
+
+  const handleApplyTemplate = (tpl) => {
+    if (!tpl) return;
+    handleCategoryChange(tpl.category);
+    setPriority(tpl.priority);
+    if (!details.trim()) {
+      setDetails(tpl.details);
+    } else {
+      setDetails((prev) => `${prev.trim()}\n\n${tpl.details}`);
+    }
+    if (Array.isArray(tpl.subtasks) && tpl.subtasks.length > 0) {
+      const existingTexts = new Set(subtasks.map((s) => s.text.toLowerCase()));
+      const additions = tpl.subtasks
+        .filter((t) => !existingTexts.has(t.toLowerCase()))
+        .map((t, idx) => ({
+          id: `sub-${Date.now()}-${idx}`,
+          text: t,
+          done: false,
+        }));
+      setSubtasks((prev) => [...prev, ...additions]);
     }
   };
 
@@ -524,6 +602,28 @@ export function NoteForm({
      ========================================================================= */
   return (
     <form onSubmit={handleFormSubmit} onKeyDown={handleFormKeyDown} noValidate className="modal-form">
+      {/* Quick Templates Row in Create Modal */}
+      {mode === 'create-modal' && (
+        <div className="templates-bar">
+          <span className="templates-label">
+            <Sparkles size={12} />
+            <span>Templates:</span>
+          </span>
+          <div className="templates-chips">
+            {NOTE_TEMPLATES.map((tpl) => (
+              <button
+                key={tpl.id}
+                type="button"
+                className="template-chip-btn"
+                onClick={() => handleApplyTemplate(tpl)}
+              >
+                + {tpl.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Title Field */}
       <div className="form-field-group">
         <label className="modal-label" htmlFor="edit-note-title">
@@ -654,6 +754,16 @@ export function NoteForm({
             onClick={() => setDoToday((prev) => !prev)}
             className={doToday ? 'do-today-active' : ''}
           />
+
+          <PropertyButton
+            icon={Pin}
+            label="Pin to top"
+            value={pinned ? 'Pinned' : 'Pin'}
+            isActive={pinned}
+            hasChevron={false}
+            onClick={() => setPinned((prev) => !prev)}
+            className={pinned ? 'active-filled' : ''}
+          />
         </div>
       </div>
 
@@ -680,6 +790,99 @@ export function NoteForm({
           onKeyDown={handleFormKeyDown}
           maxLength={DETAILS_MAX_LENGTH}
         />
+      </div>
+
+      {/* Checklist / Subtasks Builder */}
+      <div className="form-field-group">
+        <label className="modal-label" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <ListChecks size={13} />
+          <span>Checklist ({subtasks.filter((s) => s.done).length}/{subtasks.length})</span>
+        </label>
+
+        {subtasks.length > 0 && (
+          <div className="subtask-draft-list">
+            {subtasks.map((item) => (
+              <div key={item.id} className="subtask-draft-row">
+                <button
+                  type="button"
+                  className={`sticky-custom-checkbox ${item.done ? 'checked' : ''}`}
+                  onClick={() => handleToggleSubtaskDraft(item.id)}
+                  aria-label={item.done ? 'Mark item incomplete' : 'Mark item complete'}
+                >
+                  {item.done && <Check size={11} strokeWidth={3} />}
+                </button>
+                <span className={`subtask-draft-text ${item.done ? 'struck' : ''}`}>
+                  {item.text}
+                </span>
+                <button
+                  type="button"
+                  className="subtask-remove-btn"
+                  onClick={() => handleRemoveSubtaskDraft(item.id)}
+                  title="Remove item"
+                  aria-label="Remove checklist item"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="subtask-add-row">
+          <input
+            type="text"
+            className="modal-input subtask-add-input"
+            placeholder="Add checklist step... (Enter to add)"
+            value={newSubtaskText}
+            onChange={(e) => setNewSubtaskText(e.target.value.slice(0, 160))}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleAddSubtask();
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="btn-secondary subtask-add-btn"
+            onClick={handleAddSubtask}
+            disabled={!newSubtaskText.trim()}
+          >
+            <Plus size={14} />
+            <span>Add</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Code / Command Snippet Section */}
+      <div className="form-field-group">
+        <div className="section-label-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <label className="modal-label" htmlFor="note-snippet-input" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <Code2 size={13} />
+            <span>Code / Command Snippet (Optional)</span>
+          </label>
+          {!showSnippetInput && (
+            <button
+              type="button"
+              className="snippet-toggle-link"
+              onClick={() => setShowSnippetInput(true)}
+            >
+              + Add snippet
+            </button>
+          )}
+        </div>
+        {showSnippetInput && (
+          <textarea
+            id="note-snippet-input"
+            className="modal-input modal-snippet-textarea"
+            placeholder="Paste command, SQL query, config, or code snippet..."
+            rows={3}
+            value={snippet}
+            onChange={(e) => setSnippet(e.target.value.slice(0, 2000))}
+            onKeyDown={handleFormKeyDown}
+            maxLength={2000}
+          />
+        )}
       </div>
 
       {/* Context Row */}
@@ -738,7 +941,7 @@ export function NoteForm({
 
       {/* Discard confirmation dialog */}
       {showDiscardConfirm && (
-        <div className="modal-overlay" style={{ zIndex: 160 }}>
+        <div className="modal-overlay" style={{ zIndex: 260 }}>
           <div className="delete-confirm-card" style={{ maxWidth: '380px' }}>
             <h3 className="delete-confirm-title">Discard unsaved changes?</h3>
             <p className="delete-confirm-subtitle">
