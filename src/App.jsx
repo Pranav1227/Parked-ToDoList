@@ -10,18 +10,35 @@ import { TodayView } from './components/TodayView';
 import { EditNoteModal } from './components/EditNoteModal';
 import { DeleteConfirmModal } from './components/DeleteConfirmModal';
 import { ProjectManager } from './components/ProjectManager';
+import { GuideModal } from './components/GuideModal';
 import { ReminderBanner } from './components/ReminderBanner';
 import { UndoToast } from './components/UndoToast';
 import { PipPortal } from './components/PipView';
 import { useReminders } from './hooks/useReminders';
 
 function MainAppShell() {
-  const { view, notes, updateNote, toggleNoteDone, setNoteReminder } = useNotes();
+  const {
+    view,
+    notes,
+    updateNote,
+    toggleNoteDone,
+    setNoteReminder,
+    isSelectionMode,
+    exitSelectionMode,
+  } = useNotes();
   const quickAddInputRef = useRef(null);
 
-  // Global keyboard shortcuts: Ctrl+K / Cmd+K and '/' (BUG-02)
+  // Global keyboard shortcuts: Ctrl+K / Cmd+K, '/', and Escape for selection mode
   useEffect(() => {
     function handleGlobalKeyDown(e) {
+      if (e.key === 'Escape' && isSelectionMode) {
+        const hasOverlay = document.querySelector('.modal-overlay, .custom-popover-panel');
+        if (!hasOverlay) {
+          exitSelectionMode();
+          return;
+        }
+      }
+
       const activeEl = document.activeElement;
       const isInput =
         activeEl &&
@@ -48,7 +65,7 @@ function MainAppShell() {
 
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, []);
+  }, [isSelectionMode, exitSelectionMode]);
 
   // Hook for lightweight reminder checking & native system/desktop notifications
   const {
@@ -91,6 +108,7 @@ function MainAppShell() {
       <EditNoteModal onRequestPermission={requestNotificationPermission} />
       <DeleteConfirmModal />
       <ProjectManager />
+      <GuideModal />
       <UndoToast />
       <PipPortal />
     </div>

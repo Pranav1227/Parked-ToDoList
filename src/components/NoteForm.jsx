@@ -2,17 +2,15 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   CornerDownLeft,
   Star,
-  ChevronDown,
-  ChevronUp,
   Compass,
   Link2,
-  Calendar,
   Bell,
   X,
   AlertTriangle,
   AlertCircle,
   Plus,
   Check,
+  FileText,
 } from 'lucide-react';
 import {
   CATEGORIES,
@@ -44,14 +42,14 @@ export function NoteForm({
   initialNote = null,
   onSubmit,
   onCancel,
+  onOpenFullModal,
   inputRef,
-  isExpanded = false,
-  onToggleExpanded,
   showPropertyRow = true,
   onRequestPermission,
   onCategoryChange,
 }) {
   const { projects, lastUsedProjectId, setLastUsedProjectId } = useProjects();
+  const isModalMode = mode === 'edit' || mode === 'create-modal';
 
   // Form states pre-filled from initialNote if in edit mode
   const [title, setTitle] = useState(() => initialNote?.title || '');
@@ -90,15 +88,15 @@ export function NoteForm({
     remindAt: initialNote?.remindAt || null,
   });
 
-  // Re-sync when initialNote changes in edit mode
+  // Re-sync when initialNote changes in modal modes
   useEffect(() => {
-    if (initialNote && mode === 'edit') {
+    if (initialNote && isModalMode) {
       setTitle(initialNote.title || '');
       setDetails(initialNote.details || '');
       setCategory(initialNote.category || 'Idea');
       setPriority(initialNote.priority || 'Medium');
       setStatus(initialNote.status || 'Pending');
-      setSelectedProjectId(initialNote.project || null);
+      setSelectedProjectId(initialNote.project ?? null);
       setContextText(initialNote.context?.text || '');
       setContextLink(initialNote.context?.link || '');
       setDoToday(Boolean(initialNote.doToday));
@@ -113,7 +111,7 @@ export function NoteForm({
         category: initialNote.category || 'Idea',
         priority: initialNote.priority || 'Medium',
         status: initialNote.status || 'Pending',
-        project: initialNote.project || null,
+        project: initialNote.project ?? null,
         contextText: initialNote.context?.text || '',
         contextLink: initialNote.context?.link || '',
         doToday: Boolean(initialNote.doToday),
@@ -121,7 +119,13 @@ export function NoteForm({
         remindAt: initialNote.remindAt || null,
       };
     }
-  }, [initialNote, mode]);
+  }, [initialNote, isModalMode]);
+
+  useEffect(() => {
+    if (mode === 'create-modal' && initialNote?.title?.trim()) {
+      setTimeout(() => detailsRef.current?.focus(), 40);
+    }
+  }, [mode, initialNote]);
 
   // Has meaningful content been typed into create form?
   const hasEnteredContent = Boolean(
@@ -252,7 +256,7 @@ export function NoteForm({
       }
     }
 
-    if (dueDate && mode === 'create' && isPastDate(dueDate)) {
+    if (dueDate && (mode === 'create' || mode === 'create-modal') && isPastDate(dueDate)) {
       setInlineError('Due date cannot be in the past');
       return;
     }
@@ -407,17 +411,38 @@ export function NoteForm({
               </span>
             )}
 
-            {!isExpanded && (
+            {onOpenFullModal && (
               <button
-                type="submit"
-                className="quick-add-park-btn"
-                disabled={!title.trim()}
-                title="Save note (Enter)"
+                type="button"
+                className="quick-add-details-btn"
+                onClick={() =>
+                  onOpenFullModal({
+                    title,
+                    category,
+                    priority,
+                    status,
+                    project: selectedProjectId || null,
+                    dueDate,
+                    remindAt,
+                    doToday,
+                  })
+                }
+                title="Open full modal to add notes, context, and links"
               >
-                <span>Dock</span>
-                <CornerDownLeft size={13} strokeWidth={2.5} className="dock-shortcut-icon" />
+                <FileText size={14} />
+                <span>Add details</span>
               </button>
             )}
+
+            <button
+              type="submit"
+              className="quick-add-park-btn"
+              disabled={!title.trim()}
+              title="Save note (Enter)"
+            >
+              <span>Dock</span>
+              <CornerDownLeft size={13} strokeWidth={2.5} className="dock-shortcut-icon" />
+            </button>
           </div>
         </div>
 
@@ -437,7 +462,7 @@ export function NoteForm({
           </div>
         )}
 
-        {/* Compact Property Buttons Row (shown on focus / text / expanded) */}
+        {/* Compact Property Buttons Row (shown on focus / text) */}
         {showPropertyRow && (
           <div className="quick-add-properties-row">
             <div className="properties-cluster">
@@ -488,125 +513,6 @@ export function NoteForm({
                 className={doToday ? 'do-today-active' : ''}
               />
             </div>
-
-            {onToggleExpanded && (
-              <button
-                type="button"
-                className="quick-add-details-toggle"
-                onClick={onToggleExpanded}
-                aria-expanded={isExpanded}
-              >
-                <span>{isExpanded ? 'Fewer details' : 'More details'}</span>
-                {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* Expanded Details State */}
-        {isExpanded && (
-          <div className="quick-add-expanded-body">
-            <div className="expanded-section">
-              <div className="section-label-row">
-                <label className="expanded-section-label" htmlFor="create-note-notes">
-                  Notes
-                </label>
-                {details.length > 1700 && (
-                  <span className="char-counter">
-                    {details.length}/{DETAILS_MAX_LENGTH}
-                  </span>
-                )}
-              </div>
-              <textarea
-                id="create-note-notes"
-                ref={detailsRef}
-                className="expanded-textarea"
-                placeholder="Add notes, steps, or technical pointers... (Enter for new line)"
-                rows={3}
-                value={details}
-                onChange={handleDetailsChange}
-                onKeyDown={handleFormKeyDown}
-                maxLength={DETAILS_MAX_LENGTH}
-              />
-            </div>
-
-            <div className="expanded-section">
-              <label className="expanded-section-label">Context</label>
-              <div className="expanded-context-row">
-                <div className="expanded-input-wrap">
-                  <Compass size={14} className="input-inner-icon" />
-                  <input
-                    type="text"
-                    className="expanded-text-input"
-                    placeholder="Where you were (e.g. debugging auth, staging soak test)"
-                    value={contextText}
-                    onChange={handleContextTextChange}
-                    maxLength={CONTEXT_TEXT_MAX_LENGTH}
-                  />
-                </div>
-
-                <div className="expanded-input-wrap">
-                  <Link2 size={14} className="input-inner-icon" />
-                  <input
-                    type="text"
-                    className="expanded-text-input"
-                    placeholder="Link or path (branch name, issue URL, Figma)"
-                    value={contextLink}
-                    onChange={handleContextLinkChange}
-                    maxLength={CONTEXT_LINK_MAX_LENGTH}
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="quick-add-expanded-footer">
-              <button
-                type="button"
-                className="quick-add-cancel-btn"
-                onClick={handleAttemptClose}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="quick-add-park-btn"
-                disabled={!title.trim()}
-              >
-                <span>Park</span>
-                <CornerDownLeft size={13} strokeWidth={2.5} />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Discard confirmation dialog */}
-        {showDiscardConfirm && (
-          <div className="modal-overlay" style={{ zIndex: 160 }}>
-            <div className="delete-confirm-card" style={{ maxWidth: '380px' }}>
-              <h3 className="delete-confirm-title">Discard unsaved note?</h3>
-              <p className="delete-confirm-subtitle">
-                You have unsaved changes in this form. Are you sure you want to discard them?
-              </p>
-              <div className="delete-confirm-actions">
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => setShowDiscardConfirm(false)}
-                >
-                  Keep Editing
-                </button>
-                <button
-                  type="button"
-                  className="btn-danger-delete"
-                  onClick={() => {
-                    setShowDiscardConfirm(false);
-                    if (onCancel) onCancel();
-                  }}
-                >
-                  Discard
-                </button>
-              </div>
-            </div>
           </div>
         )}
       </form>
@@ -614,7 +520,7 @@ export function NoteForm({
   }
 
   /* =========================================================================
-     EDIT MODE (Edit Note Modal)
+     MODAL MODE (Edit Note Modal & Create-with-Details Modal)
      ========================================================================= */
   return (
     <form onSubmit={handleFormSubmit} onKeyDown={handleFormKeyDown} noValidate className="modal-form">
@@ -635,7 +541,7 @@ export function NoteForm({
             onKeyDown={handleKeyDownInTitle}
             maxLength={TITLE_MAX_LENGTH}
             aria-label="Note title"
-            autoFocus
+            autoFocus={mode !== 'create-modal' || !initialNote?.title?.trim()}
           />
           {title.length > 80 && (
             <span
@@ -824,8 +730,8 @@ export function NoteForm({
             className="btn-primary"
             disabled={!title.trim()}
           >
-            <Check size={14} style={{ marginRight: '4px' }} />
-            Save Changes
+            <Check size={14} />
+            <span>{mode === 'edit' ? 'Save Changes' : 'Dock Note'}</span>
           </button>
         </div>
       </div>

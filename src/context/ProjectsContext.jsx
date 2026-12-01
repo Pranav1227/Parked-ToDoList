@@ -1,5 +1,4 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
-import { DEFAULT_PROJECTS } from '../constants';
 import { getSafeStorageItem, setSafeStorageItem } from '../utils/storage';
 
 const STORAGE_KEY_PROJECTS = 'taskdock_projects_v2';
@@ -17,7 +16,7 @@ export function ProjectsProvider({ children, onProjectDeleted }) {
     } catch (err) {
       console.warn('Failed to parse saved projects:', err);
     }
-    return DEFAULT_PROJECTS;
+    return [];
   });
 
   const [lastUsedProjectId, setLastUsedProjectId] = useState(() => {

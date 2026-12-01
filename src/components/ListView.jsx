@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, Edit2, Trash2, Calendar, Star, Bell, SearchX, StickyNote as StickyIcon } from 'lucide-react';
+import { Check, Edit2, Trash2, Star, Bell, SearchX, StickyNote as StickyIcon, HelpCircle } from 'lucide-react';
 import { CATEGORY_COLORS, PRIORITY_CONFIG, PROJECT_COLORS } from '../constants';
 import { useNotes } from '../context/NotesContext';
 import { useProjects } from '../context/ProjectsContext';
@@ -15,10 +15,15 @@ export function ListView() {
     toggleDoToday,
     requestDeleteNote,
     setEditingNote,
+    openNoteViewer,
     setNoteReminder,
     clearNoteReminder,
     hasActiveFilters,
     resetFilters,
+    setIsGuideOpen,
+    isSelectionMode,
+    selectedNoteIds,
+    toggleNoteSelection,
   } = useNotes();
 
   const { getProject } = useProjects();
@@ -38,7 +43,7 @@ export function ListView() {
             ? 'Try adjusting or clearing your filters to see more notes.'
             : 'Capture tasks in under 5 seconds using the Quick Add bar above or press Ctrl+K.'}
         </p>
-        {hasActiveFilters && (
+        {hasActiveFilters ? (
           <button
             type="button"
             className="btn-secondary"
@@ -46,6 +51,16 @@ export function ListView() {
             style={{ marginTop: '8px' }}
           >
             Clear active filters
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn-secondary empty-guide-btn"
+            onClick={() => setIsGuideOpen(true)}
+            style={{ marginTop: '8px' }}
+          >
+            <HelpCircle size={15} />
+            <span>How TaskDock works</span>
           </button>
         )}
       </div>
@@ -94,29 +109,68 @@ export function ListView() {
             note.doTodayDate < todayStr &&
             !isDone;
 
+          const isSelected = selectedNoteIds.includes(note.id);
+
           return (
             <div
               key={note.id}
-              className={`list-row ${isDone ? 'is-done' : ''} ${reminderIsDue ? 'reminder-due-row' : ''}`}
+              className={`list-row ${isDone ? 'is-done' : ''} ${
+                reminderIsDue ? 'reminder-due-row' : ''
+              } ${isSelectionMode ? 'is-selection-mode' : ''} ${
+                isSelected ? 'is-selected' : ''
+              }`}
               role="row"
+              onClick={(e) => {
+                if (!isSelectionMode) return;
+                if (e.target.closest('button, a')) return;
+                toggleNoteSelection(note.id);
+              }}
             >
-              {/* Checkbox */}
+              {/* Checkbox (Selection toggle in selection mode, Done toggle normally) */}
               <div role="cell">
-                <button
-                  type="button"
-                  className="sticky-checkbox-container"
-                  onClick={() => toggleNoteDone(note.id)}
-                  title={isDone ? 'Mark pending' : 'Mark done'}
-                  aria-label={isDone ? 'Mark pending' : 'Mark done'}
-                >
-                  <div className={`sticky-custom-checkbox ${isDone ? 'checked' : ''}`}>
-                    {isDone && <Check size={12} strokeWidth={3} />}
-                  </div>
-                </button>
+                {isSelectionMode ? (
+                  <button
+                    type="button"
+                    className={`sticky-select-indicator list-select-indicator ${isSelected ? 'selected' : ''}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleNoteSelection(note.id);
+                    }}
+                    title={isSelected ? 'Deselect note' : 'Select note'}
+                    aria-label={isSelected ? 'Deselect note' : 'Select note'}
+                  >
+                    {isSelected && <Check size={12} strokeWidth={3} />}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="sticky-checkbox-container"
+                    onClick={() => toggleNoteDone(note.id)}
+                    title={isDone ? 'Mark pending' : 'Mark done'}
+                    aria-label={isDone ? 'Mark pending' : 'Mark done'}
+                  >
+                    <div className={`sticky-custom-checkbox ${isDone ? 'checked' : ''}`}>
+                      {isDone && <Check size={12} strokeWidth={3} />}
+                    </div>
+                  </button>
+                )}
               </div>
 
               {/* Title, Context & Details */}
-              <div className="list-title-cell" role="cell">
+              <div
+                className="list-title-cell"
+                role="cell"
+                onClick={(e) => {
+                  if (e.target.closest('button, a')) return;
+                  if (isSelectionMode || e.ctrlKey || e.metaKey) {
+                    toggleNoteSelection(note.id);
+                    return;
+                  }
+                  openNoteViewer(note);
+                }}
+                style={{ cursor: 'pointer' }}
+                title={isSelectionMode ? 'Click to select' : 'Click to view full note'}
+              >
                 <div className="list-title-header-line">
                   <span className={`list-title-text ${isDone ? 'struck' : ''}`}>
                     {note.title}

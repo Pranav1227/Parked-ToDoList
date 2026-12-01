@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { X, Trash2, Clock, Calendar, Bell, Star } from 'lucide-react';
-import { CATEGORY_COLORS, PRIORITY_CONFIG } from '../constants';
+import { X, Trash2, Clock, Calendar, Bell, Star, Edit2, Check } from 'lucide-react';
+import { CATEGORY_COLORS, PRIORITY_CONFIG, PROJECT_COLORS } from '../constants';
 import { useNotes } from '../context/NotesContext';
+import { useProjects } from '../context/ProjectsContext';
 import { NoteForm } from './NoteForm';
-import { formatReminderDisplay } from '../utils/reminders';
+import { ContextField } from './ContextField';
+import { formatReminderDisplay, isReminderDue } from '../utils/reminders';
 
 function formatCreatedDate(isoString) {
   if (!isoString) return 'Created recently';
@@ -27,52 +29,88 @@ function formatCreatedDate(isoString) {
 
 export function EditNoteModal({ onRequestPermission }) {
   const {
+    notes,
     editingNote,
     setEditingNote,
+    noteModalMode,
+    setNoteModalMode,
     updateNote,
+    toggleNoteDone,
+    toggleDoToday,
     requestDeleteNote,
     theme,
   } = useNotes();
 
-  const [activeCategory, setActiveCategory] = useState(editingNote?.category || 'Idea');
+  const { getProject } = useProjects();
+
+  // Keep synced with live store updates (e.g., Mark Done / Do Today inside view mode)
+  const currentNote = editingNote
+    ? notes.find((n) => n.id === editingNote.id) || editingNote
+    : null;
+
+  const [activeCategory, setActiveCategory] = useState(currentNote?.category || 'Idea');
 
   useEffect(() => {
-    if (editingNote) {
-      setActiveCategory(editingNote.category || 'Idea');
+    if (currentNote) {
+      setActiveCategory(currentNote.category || 'Idea');
     }
-  }, [editingNote]);
+  }, [currentNote]);
 
   // Handle ESC key to close dialog
   useEffect(() => {
     function handleKeyDown(e) {
       if (e.key === 'Escape') {
-        // Let any open popover inside handle escape first if active
         const hasOpenPopover = document.querySelector('.custom-popover-panel');
         if (!hasOpenPopover) {
           setEditingNote(null);
         }
       }
     }
-    if (editingNote) {
+    if (currentNote) {
       window.addEventListener('keydown', handleKeyDown);
     }
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [editingNote, setEditingNote]);
+  }, [currentNote, setEditingNote]);
 
-  if (!editingNote) return null;
+  if (!currentNote) return null;
 
+  const isViewMode = noteModalMode === 'view';
+  const isDone = currentNote.status === 'Done';
   const categoryConfig = CATEGORY_COLORS[activeCategory] || CATEGORY_COLORS.Idea;
   const bannerBgColor = theme === 'dark' ? categoryConfig.dark : categoryConfig.light;
-  const priorityConfig = PRIORITY_CONFIG[editingNote.priority] || PRIORITY_CONFIG.Medium;
+  const priorityConfig = PRIORITY_CONFIG[currentNote.priority] || PRIORITY_CONFIG.Medium;
+  const project = currentNote.project ? getProject(currentNote.project) : null;
+  const projectDotColor = project
+    ? PROJECT_COLORS[project.colorIndex % 8]?.dot || '#64748B'
+    : null;
+
+  const formattedDueDate = currentNote.dueDate
+    ? new Date(currentNote.dueDate + 'T00:00:00').toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      })
+    : null;
+  const isOverdue =
+    currentNote.dueDate &&
+    !isDone &&
+    new Date(currentNote.dueDate + 'T23:59:59').getTime() < Date.now();
+  const reminderIsDue = Boolean(currentNote.remindAt) && isReminderDue(currentNote.remindAt) && !isDone;
+  const hasContext = Boolean(currentNote.context && (currentNote.context.text || currentNote.context.link));
 
   const handleSave = (updatedFields) => {
-    updateNote(editingNote.id, updatedFields);
+    updateNote(currentNote.id, updatedFields);
     setEditingNote(null);
   };
 
   return (
     <div
       className="modal-overlay"
+      onClick={() => {
+        if (isViewMode) {
+          setEditingNote(null);
+        }
+      }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="modal-heading"
@@ -97,7 +135,7 @@ export function EditNoteModal({ onRequestPermission }) {
           {/* Creation date & time */}
           <div className="modal-banner-date">
             <Clock size={13} strokeWidth={2} />
-            <span>{formatCreatedDate(editingNote.createdAt)}</span>
+            <span>{formatCreatedDate(currentNote.createdAt)}</span>
           </div>
         </div>
 
@@ -118,19 +156,60 @@ export function EditNoteModal({ onRequestPermission }) {
                   className="priority-dot"
                   style={{ backgroundColor: priorityConfig.color }}
                 />
-                <span>{editingNote.priority} Priority</span>
+                <span>{currentNote.priority} Priority</span>
               </span>
 
               <span className="modal-sub-badge status-sub-badge">
-                Status: {editingNote.status}
+                Status: {currentNote.status}
               </span>
+
+              {project && isViewMode && (
+                <span className="modal-sub-badge status-sub-badge">
+                  <span
+                    className="project-dot"
+                    style={{ backgroundColor: projectDotColor }}
+                  />
+                  <span>{project.name}</span>
+                </span>
+              )}
             </div>
 
             <div className="modal-sub-actions-right">
+              {isViewMode && (
+                <>
+                  <button
+                    type="button"
+                    className={`modal-action-icon-btn ${isDone ? 'is-active-done' : ''}`}
+                    onClick={() => toggleNoteDone(currentNote.id)}
+                    title={isDone ? 'Mark pending' : 'Mark as done'}
+                    aria-label={isDone ? 'Mark pending' : 'Mark as done'}
+                  >
+                    <Check size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`modal-action-icon-btn star-btn ${currentNote.doToday ? 'active' : ''}`}
+                    onClick={() => toggleDoToday(currentNote.id)}
+                    title={currentNote.doToday ? 'Remove from Today' : 'Do today'}
+                    aria-label="Toggle Do Today"
+                  >
+                    <Star size={16} className={currentNote.doToday ? 'star-filled' : ''} />
+                  </button>
+                  <button
+                    type="button"
+                    className="modal-action-icon-btn"
+                    onClick={() => setNoteModalMode('edit')}
+                    title="Edit note"
+                    aria-label="Edit note"
+                  >
+                    <Edit2 size={15} />
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 className="modal-action-icon-btn delete"
-                onClick={() => requestDeleteNote(editingNote)}
+                onClick={() => requestDeleteNote(currentNote)}
                 title="Delete note (requires confirmation)"
                 aria-label="Delete note"
               >
@@ -140,7 +219,7 @@ export function EditNoteModal({ onRequestPermission }) {
                 type="button"
                 className="modal-action-icon-btn close"
                 onClick={() => setEditingNote(null)}
-                title="Close editor (Esc)"
+                title="Close (Esc)"
                 aria-label="Close dialog"
               >
                 <X size={17} />
@@ -148,15 +227,93 @@ export function EditNoteModal({ onRequestPermission }) {
             </div>
           </div>
 
-          {/* Shared NoteForm in edit mode */}
-          <NoteForm
-            mode="edit"
-            initialNote={editingNote}
-            onSubmit={handleSave}
-            onCancel={() => setEditingNote(null)}
-            onCategoryChange={setActiveCategory}
-            onRequestPermission={onRequestPermission}
-          />
+          {isViewMode ? (
+            <div className="note-viewer-body">
+              <h2
+                id="modal-heading"
+                className={`note-viewer-title ${isDone ? 'struck' : ''}`}
+              >
+                {currentNote.title}
+              </h2>
+
+              <div className="note-viewer-details-box">
+                {currentNote.details ? (
+                  <p className="note-viewer-details-text">{currentNote.details}</p>
+                ) : (
+                  <p className="note-viewer-empty-details">
+                    No extra notes added yet. Click Edit Note to add details or context.
+                  </p>
+                )}
+              </div>
+
+              {hasContext && (
+                <div className="note-viewer-context">
+                  <ContextField context={currentNote.context} />
+                </div>
+              )}
+
+              {(formattedDueDate || currentNote.remindAt || currentNote.doToday) && (
+                <div className="note-viewer-meta-row">
+                  {currentNote.doToday && (
+                    <span className="note-viewer-meta-chip today">
+                      <Star size={12} className="star-filled" />
+                      <span>Focus for Today</span>
+                    </span>
+                  )}
+
+                  {formattedDueDate && (
+                    <span className={`note-viewer-meta-chip ${isOverdue ? 'overdue' : ''}`}>
+                      <Calendar size={12} />
+                      <span>{isOverdue ? `Overdue: ${formattedDueDate}` : `Due ${formattedDueDate}`}</span>
+                    </span>
+                  )}
+
+                  {currentNote.remindAt && (
+                    <span className={`note-viewer-meta-chip ${reminderIsDue ? 'overdue' : ''}`}>
+                      <Bell size={12} />
+                      <span>
+                        {reminderIsDue
+                          ? `Reminder due (${formatReminderDisplay(currentNote.remindAt)})`
+                          : `Reminder: ${formatReminderDisplay(currentNote.remindAt)}`}
+                      </span>
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <div className="modal-footer-row">
+                <span className="modal-shortcut-hint">
+                  Press <kbd>Esc</kbd> to close
+                </span>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => setEditingNote(null)}
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() => setNoteModalMode('edit')}
+                  >
+                    <Edit2 size={14} />
+                    <span>Edit Note</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <NoteForm
+              mode="edit"
+              initialNote={currentNote}
+              onSubmit={handleSave}
+              onCancel={() => setEditingNote(null)}
+              onCategoryChange={setActiveCategory}
+              onRequestPermission={onRequestPermission}
+            />
+          )}
         </div>
       </div>
     </div>

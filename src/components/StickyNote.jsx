@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Check, Edit2, Trash2, Calendar, Star, Bell, AlertTriangle } from 'lucide-react';
+import { Check, Edit2, Trash2, Calendar, Star, Bell } from 'lucide-react';
 import { CATEGORY_COLORS, PRIORITY_CONFIG, PROJECT_COLORS } from '../constants';
 import { useNotes } from '../context/NotesContext';
 import { useProjects } from '../context/ProjectsContext';
 import { ContextField } from './ContextField';
 import { ReminderMenu } from './ReminderMenu';
 import { formatReminderDisplay, isReminderDue } from '../utils/reminders';
+import { getLocalDateString } from '../utils/dateValidation';
 
 export function StickyNote({
   note,
@@ -23,8 +24,12 @@ export function StickyNote({
     toggleDoToday,
     requestDeleteNote,
     setEditingNote,
+    openNoteViewer,
     setNoteReminder,
     clearNoteReminder,
+    isSelectionMode,
+    selectedNoteIds,
+    toggleNoteSelection,
   } = useNotes();
 
   const { getProject } = useProjects();
@@ -55,7 +60,7 @@ export function StickyNote({
     new Date(note.dueDate + 'T23:59:59').getTime() < Date.now();
 
   // Carried over check for today
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = getLocalDateString();
   const isCarriedOver =
     Boolean(note.doToday) &&
     Boolean(note.doTodayDate) &&
@@ -64,6 +69,20 @@ export function StickyNote({
 
   // Due reminder check
   const reminderIsDue = Boolean(note.remindAt) && isReminderDue(note.remindAt) && !isDone;
+  const hasContext = Boolean(note.context && (note.context.text || note.context.link));
+  const isSelected = selectedNoteIds.includes(note.id);
+
+  const handleCardClick = (e) => {
+    if (e.target.closest('button, a, input, textarea, select, .reminder-menu-container')) {
+      return;
+    }
+    if (isSelectionMode || e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      toggleNoteSelection(note.id);
+      return;
+    }
+    openNoteViewer(note);
+  };
 
   const cardStyle = {
     backgroundColor: paperColor,
@@ -78,45 +97,43 @@ export function StickyNote({
         isDragging ? 'is-dragging' : ''
       } ${isDragTarget ? 'drag-over-target' : ''} ${
         reminderIsDue ? 'reminder-due-card' : ''
+      } ${isSelectionMode ? 'is-selection-mode' : ''} ${
+        isSelected ? 'is-selected' : ''
       }`}
       style={cardStyle}
-      draggable={!isDone && canReorder}
+      draggable={!isDone && canReorder && !isSelectionMode}
       onDragStart={(e) => onDragStart && onDragStart(e, note.id)}
       onDragOver={(e) => onDragOver && onDragOver(e, note.id)}
       onDrop={(e) => onDrop && onDrop(e, note.id)}
       onDragEnd={onDragEnd}
+      onClick={handleCardClick}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       aria-label={`Note: ${note.title}`}
+      aria-selected={isSelectionMode ? isSelected : undefined}
     >
       {/* Tape strip at the top */}
       <div className="sticky-tape" aria-hidden="true" />
 
-      {/* Reminder Due notification badge */}
-      {reminderIsDue && (
-        <div className="note-reminder-due-badge" title="This reminder is due!">
-          <Bell size={11} className="bell-shake" />
-          <span>Reminder due</span>
-        </div>
-      )}
-
-      {/* Header with status checkbox, title, and quick actions */}
-      <div>
+      {/* Header + Clamped Body + Compact Context */}
+      <div className="sticky-note-main">
         <div className="sticky-note-header">
-          <button
-            type="button"
-            className="sticky-checkbox-container"
-            onClick={(e) => {
-              e.stopPropagation();
-              toggleNoteDone(note.id);
-            }}
-            title={isDone ? 'Mark pending' : 'Mark as done'}
-            aria-label={isDone ? 'Mark pending' : 'Mark done'}
-          >
-            <div className={`sticky-custom-checkbox ${isDone ? 'checked' : ''}`}>
-              {isDone && <Check size={12} strokeWidth={3} />}
-            </div>
-          </button>
+          {!isSelectionMode && (
+            <button
+              type="button"
+              className="sticky-checkbox-container"
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleNoteDone(note.id);
+              }}
+              title={isDone ? 'Mark pending' : 'Mark as done'}
+              aria-label={isDone ? 'Mark pending' : 'Mark done'}
+            >
+              <div className={`sticky-custom-checkbox ${isDone ? 'checked' : ''}`}>
+                {isDone && <Check size={12} strokeWidth={3} />}
+              </div>
+            </button>
+          )}
 
           <h2
             className={`sticky-note-title ${isDone ? 'struck' : ''}`}
@@ -125,57 +142,80 @@ export function StickyNote({
             {note.title}
           </h2>
 
-          <div className="sticky-note-actions">
-            {/* Do Today star toggle */}
+          {isSelectionMode ? (
             <button
               type="button"
-              className={`note-action-icon-btn star-btn ${note.doToday ? 'active' : ''}`}
+              className={`sticky-select-indicator ${isSelected ? 'selected' : ''}`}
               onClick={(e) => {
                 e.stopPropagation();
-                toggleDoToday(note.id);
+                toggleNoteSelection(note.id);
               }}
-              title={note.doToday ? 'Remove from Today' : 'Do today'}
-              aria-label="Toggle Do Today"
+              aria-label={isSelected ? 'Deselect note' : 'Select note'}
+              title={isSelected ? 'Deselect note' : 'Select note'}
             >
-              <Star size={13} className={note.doToday ? 'star-filled' : ''} />
+              {isSelected && <Check size={13} strokeWidth={3} />}
             </button>
+          ) : (
+            <div className="sticky-note-actions">
+              {/* Do Today star toggle */}
+              <button
+                type="button"
+                className={`note-action-icon-btn star-btn ${note.doToday ? 'active' : ''}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleDoToday(note.id);
+                }}
+                title={note.doToday ? 'Remove from Today' : 'Do today'}
+                aria-label="Toggle Do Today"
+              >
+                <Star size={13} className={note.doToday ? 'star-filled' : ''} />
+              </button>
 
-            {/* Reminder snooze menu */}
-            <ReminderMenu
-              note={note}
-              onSetReminder={setNoteReminder}
-              onClearReminder={clearNoteReminder}
-            />
+              {/* Reminder snooze menu */}
+              <ReminderMenu
+                note={note}
+                onSetReminder={setNoteReminder}
+                onClearReminder={clearNoteReminder}
+              />
 
-            <button
-              type="button"
-              className="note-action-icon-btn"
-              onClick={() => setEditingNote(note)}
-              title="Edit note"
-              aria-label="Edit note"
-            >
-              <Edit2 size={13} />
-            </button>
+              <button
+                type="button"
+                className="note-action-icon-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setEditingNote(note);
+                }}
+                title="Edit note"
+                aria-label="Edit note"
+              >
+                <Edit2 size={13} />
+              </button>
 
-            <button
-              type="button"
-              className="note-action-icon-btn delete"
-              onClick={() => requestDeleteNote(note)}
-              title="Delete note (requires confirmation)"
-              aria-label="Delete note"
-            >
-              <Trash2 size={13} />
-            </button>
-          </div>
+              <button
+                type="button"
+                className="note-action-icon-btn delete"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  requestDeleteNote(note);
+                }}
+                title="Delete note (requires confirmation)"
+                aria-label="Delete note"
+              >
+                <Trash2 size={13} />
+              </button>
+            </div>
+          )}
         </div>
 
-        {/* Note body details */}
+        {/* Note body details (clamped on closed card) */}
         {note.details && (
-          <p className="sticky-note-body">{note.details}</p>
+          <p className={`sticky-note-body ${hasContext ? 'has-context' : ''}`}>
+            {note.details}
+          </p>
         )}
 
         {/* Context Field */}
-        {note.context && (
+        {hasContext && (
           <ContextField context={note.context} compact />
         )}
       </div>
@@ -192,7 +232,7 @@ export function StickyNote({
                 className="project-dot"
                 style={{ backgroundColor: projectDotColor }}
               />
-              <span>{project.name}</span>
+              <span className="note-project-name">{project.name}</span>
             </span>
           )}
 
@@ -214,6 +254,14 @@ export function StickyNote({
           {isCarriedOver && (
             <span className="carried-over-badge" title="Unfinished from previous day">
               Carried over
+            </span>
+          )}
+
+          {/* Due reminder badge */}
+          {reminderIsDue && (
+            <span className="note-reminder-due-inline" title="This reminder is due!">
+              <Bell size={10} className="bell-shake" />
+              <span>Due</span>
             </span>
           )}
 

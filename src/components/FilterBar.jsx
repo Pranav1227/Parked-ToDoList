@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { ArrowUpDown, Check, ChevronDown } from 'lucide-react';
+import { ArrowUpDown, Check, ChevronDown, CheckSquare, Trash2, X } from 'lucide-react';
 import { CATEGORIES, CATEGORY_COLORS, PRIORITIES, PRIORITY_CONFIG, STATUSES, PROJECT_COLORS } from '../constants';
 import { useNotes } from '../context/NotesContext';
 import { useProjects } from '../context/ProjectsContext';
@@ -10,8 +10,10 @@ import { Popover } from './common/Popover';
 
 export function FilterBar() {
   const {
+    view,
     notes,
     filteredNotes,
+    todayNotes,
     statusFilter,
     setStatusFilter,
     selectedCategories,
@@ -28,6 +30,13 @@ export function FilterBar() {
     searchQuery,
     setSearchQuery,
     resetFilters,
+    isSelectionMode,
+    selectedNoteIds,
+    toggleSelectionMode,
+    exitSelectionMode,
+    selectNotes,
+    clearSelection,
+    requestBulkDeleteNotes,
   } = useNotes();
 
   const { projects, getProject } = useProjects();
@@ -152,6 +161,11 @@ export function FilterBar() {
     });
   }
 
+  const visibleNotes = view === 'today' ? todayNotes : filteredNotes;
+  const visibleIds = visibleNotes.map((n) => n.id);
+  const allVisibleSelected =
+    visibleIds.length > 0 && visibleIds.every((id) => selectedNoteIds.includes(id));
+
   return (
     <div className="filter-toolbar-container">
       {/* Primary single toolbar row */}
@@ -195,11 +209,24 @@ export function FilterBar() {
           </div>
         </div>
 
-        {/* Right Section: Notes Count & Sort Dropdown */}
+        {/* Right Section: Notes Count, Multi-Select Toggle & Sort Dropdown */}
         <div className="toolbar-right-cluster">
           <span className="toolbar-count-text">
             Showing {filteredNotes.length} of {notes.length} {notes.length === 1 ? 'note' : 'notes'}
           </span>
+
+          {notes.length > 0 && (
+            <button
+              type="button"
+              className={`toolbar-select-btn ${isSelectionMode ? 'active' : ''}`}
+              onClick={toggleSelectionMode}
+              aria-pressed={isSelectionMode}
+              title={isSelectionMode ? 'Exit selection mode (Esc)' : 'Select multiple notes to delete'}
+            >
+              <CheckSquare size={14} />
+              <span>{isSelectionMode ? 'Selecting' : 'Select'}</span>
+            </button>
+          )}
 
           {/* Sort Dropdown */}
           <div className="sort-dropdown-anchor">
@@ -250,6 +277,59 @@ export function FilterBar() {
           </div>
         </div>
       </div>
+
+      {/* Bulk Selection Action Bar */}
+      {isSelectionMode && (
+        <div className="bulk-selection-bar" role="region" aria-label="Bulk selection actions">
+          <div className="bulk-selection-left">
+            <span className="bulk-selected-count">
+              {selectedNoteIds.length} {selectedNoteIds.length === 1 ? 'note' : 'notes'} selected
+            </span>
+            {visibleIds.length > 0 && (
+              <button
+                type="button"
+                className="bulk-select-all-btn"
+                onClick={() =>
+                  allVisibleSelected ? clearSelection() : selectNotes(visibleIds)
+                }
+              >
+                {allVisibleSelected ? 'Deselect all' : `Select all (${visibleIds.length})`}
+              </button>
+            )}
+            {selectedNoteIds.length > 0 && !allVisibleSelected && (
+              <button
+                type="button"
+                className="bulk-select-all-btn"
+                onClick={clearSelection}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+
+          <div className="bulk-selection-actions">
+            <button
+              type="button"
+              className="btn-danger-delete bulk-delete-btn"
+              disabled={selectedNoteIds.length === 0}
+              onClick={() => requestBulkDeleteNotes(selectedNoteIds)}
+            >
+              <Trash2 size={14} />
+              <span>
+                Delete{selectedNoteIds.length > 0 ? ` (${selectedNoteIds.length})` : ''}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="btn-secondary bulk-cancel-btn"
+              onClick={exitSelectionMode}
+            >
+              <X size={14} />
+              <span>Cancel</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Second Line: Active Filter Removable Chips (only if filters are active) */}
       <ActiveFilters

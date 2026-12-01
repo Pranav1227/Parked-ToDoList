@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { StickyNote } from './StickyNote';
 import { useNotes } from '../context/NotesContext';
-import { StickyNote as StickyIcon, SearchX } from 'lucide-react';
+import { StickyNote as StickyIcon, SearchX, HelpCircle } from 'lucide-react';
 
 export function StickyWall() {
-  const { filteredNotes, reorderNotes, hasActiveFilters, resetFilters, sortBy } = useNotes();
+  const { filteredNotes, reorderNotes, hasActiveFilters, resetFilters, sortBy, setIsGuideOpen } = useNotes();
   const [draggedId, setDraggedId] = useState(null);
   const [dragOverId, setDragOverId] = useState(null);
 
@@ -57,7 +57,7 @@ export function StickyWall() {
             ? 'Try adjusting or clearing your filters to see other docked notes.'
             : 'Got a sudden idea, bug to fix, or pending work to integrate later? Press Ctrl+K or "/" to dock it.'}
         </p>
-        {hasActiveFilters && (
+        {hasActiveFilters ? (
           <button
             type="button"
             className="btn-secondary"
@@ -65,6 +65,16 @@ export function StickyWall() {
             style={{ marginTop: '8px' }}
           >
             Clear active filters
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn-secondary empty-guide-btn"
+            onClick={() => setIsGuideOpen(true)}
+            style={{ marginTop: '8px' }}
+          >
+            <HelpCircle size={15} />
+            <span>How TaskDock works</span>
           </button>
         )}
       </div>

@@ -13,6 +13,7 @@ import {
   X,
   Folder,
   Bell,
+  HelpCircle,
 } from 'lucide-react';
 import { useNotes } from '../context/NotesContext';
 import { useProjects } from '../context/ProjectsContext';
@@ -34,6 +35,7 @@ export function Header({ quickAddInputRef, permission, onRequestPermission }) {
     importNotes,
     notes,
     todayNotes,
+    setIsGuideOpen,
   } = useNotes();
 
   const { setIsManagingProjects, projects } = useProjects();
@@ -104,7 +106,6 @@ export function Header({ quickAddInputRef, permission, onRequestPermission }) {
           />
           <h1 className="logo-title">
             <span className="logo-text-task">Task</span><span className="logo-text-dock">Dock</span>
-            <span className="logo-tag">Quick Capture</span>
           </h1>
         </div>
 
@@ -187,18 +188,18 @@ export function Header({ quickAddInputRef, permission, onRequestPermission }) {
             <Folder size={17} />
           </button>
 
-          {/* Document Picture-in-Picture Pin Mini Mode */}
+          {/* Detached Desktop Sticky Window Toggle */}
           {isPipSupported && (
             <button
               type="button"
-              className={`icon-btn pin-btn ${pipWindow ? 'active' : ''}`}
+              className={`icon-btn pin-btn ${pipWindow && !pipWindow.closed ? 'active' : ''}`}
               onClick={togglePipMode}
               title={
-                pipWindow
-                  ? 'Close pinned sticky window'
-                  : 'Pin mini sticky mode (shows Quick Add + Today notes)'
+                pipWindow && !pipWindow.closed
+                  ? 'Close desktop sticky window'
+                  : 'Open detached desktop sticky window (All & Today notes)'
               }
-              aria-label="Toggle Document Picture-in-Picture sticky mode"
+              aria-label="Toggle desktop sticky window"
             >
               <Pin size={17} />
             </button>
@@ -213,6 +214,17 @@ export function Header({ quickAddInputRef, permission, onRequestPermission }) {
             aria-label="Toggle color theme"
           >
             {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+          </button>
+
+          {/* Guide / Help Modal Button */}
+          <button
+            type="button"
+            className="icon-btn guide-help-btn"
+            onClick={() => setIsGuideOpen(true)}
+            title="How TaskDock works"
+            aria-label="How TaskDock works"
+          >
+            <HelpCircle size={17} />
           </button>
 
           {/* Export / Import Menu */}

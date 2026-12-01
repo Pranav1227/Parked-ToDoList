@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { INITIAL_NOTES, getNoteRotation } from '../constants';
+import { getNoteRotation } from '../constants';
 import { migrateStorageData, normalizeNoteToV2, CURRENT_SCHEMA_VERSION } from '../utils/migrations';
 import { getSafeStorageItem, setSafeStorageItem } from '../utils/storage';
 import { getLocalDateString } from '../utils/dateValidation';
@@ -36,7 +36,7 @@ export function NotesProvider({ children, projects = [], setProjects, registerOn
       const v2Data = getSafeStorageItem(STORAGE_KEY_STORE, null) || getSafeStorageItem(STORAGE_KEY_STORE_LEGACY, null);
       if (v2Data) {
         const migrated = migrateStorageData(v2Data);
-        if (migrated && Array.isArray(migrated.notes) && migrated.notes.length > 0) {
+        if (migrated && Array.isArray(migrated.notes)) {
           return migrated.notes;
         }
       }
@@ -45,14 +45,14 @@ export function NotesProvider({ children, projects = [], setProjects, registerOn
       const v1Data = getSafeStorageItem(STORAGE_KEY_V1_LEGACY, null);
       if (v1Data) {
         const migrated = migrateStorageData(v1Data);
-        if (migrated && Array.isArray(migrated.notes) && migrated.notes.length > 0) {
+        if (migrated && Array.isArray(migrated.notes)) {
           return migrated.notes;
         }
       }
     } catch (err) {
       console.warn('Failed to parse or migrate notes from storage:', err);
     }
-    return INITIAL_NOTES;
+    return [];
   });
 
   // Filter & Search states
@@ -63,11 +63,34 @@ export function NotesProvider({ children, projects = [], setProjects, registerOn
   const [selectedProjects, setSelectedProjects] = useState([]);
   const [sortBy, setSortBy] = useState('order'); // 'order' | 'newest' | 'oldest' | 'priority' | 'dueDate'
 
-  // Modal edit note state
-  const [editingNote, setEditingNote] = useState(null);
+  // Modal edit/view note state
+  const [editingNote, setEditingNoteState] = useState(null);
+  const [noteModalMode, setNoteModalMode] = useState('edit'); // 'view' | 'edit'
 
-  // Delete confirmation state: note object to delete, or null
+  // Guide modal state
+  const [isGuideOpen, setIsGuideOpen] = useState(false);
+
+  const setEditingNote = useCallback((note) => {
+    if (note) {
+      setNoteModalMode('edit');
+    }
+    setEditingNoteState(note);
+  }, []);
+
+  const openNoteViewer = useCallback((note) => {
+    if (note) {
+      setNoteModalMode('view');
+    }
+    setEditingNoteState(note);
+  }, []);
+
+  // Delete confirmation state: single note object or bulk notes array
   const [deleteConfirmNote, setDeleteConfirmNote] = useState(null);
+  const [deleteConfirmNotes, setDeleteConfirmNotes] = useState(null);
+
+  // Multi-select state for bulk actions (e.g. multiple delete)
+  const [isSelectionMode, setIsSelectionMode] = useState(false);
+  const [selectedNoteIds, setSelectedNoteIds] = useState([]);
 
   // Undo delete toast state: { notes: Note[], timeoutId: number }
   const [undoItem, setUndoItem] = useState(null);
@@ -328,20 +351,108 @@ export function NotesProvider({ children, projects = [], setProjects, registerOn
 
   const requestDeleteNote = useCallback((note) => {
     if (!note) return;
+    setDeleteConfirmNotes(null);
     setDeleteConfirmNote(note);
   }, []);
 
+  const deleteNotesBulk = useCallback((ids) => {
+    if (!Array.isArray(ids) || ids.length === 0) return;
+    const idSet = new Set(ids);
+
+    setNotes((prevNotes) => {
+      const notesToDelete = prevNotes.filter((n) => idSet.has(n.id));
+      if (notesToDelete.length === 0) return prevNotes;
+
+      setUndoItem((prev) => {
+        if (prev?.timeoutId) clearTimeout(prev.timeoutId);
+        const timeoutId = setTimeout(() => {
+          setUndoItem(null);
+        }, 6000);
+
+        const existingNotes = prev?.notes || [];
+        return {
+          notes: [...existingNotes, ...notesToDelete],
+          timeoutId,
+        };
+      });
+
+      return prevNotes.filter((n) => !idSet.has(n.id));
+    });
+
+    setEditingNoteState((current) => (current && idSet.has(current.id) ? null : current));
+    setSelectedNoteIds([]);
+    setIsSelectionMode(false);
+  }, []);
+
+  const requestBulkDeleteNotes = useCallback((ids) => {
+    if (!Array.isArray(ids) || ids.length === 0) return;
+    const idSet = new Set(ids);
+    const matchedNotes = notes.filter((n) => idSet.has(n.id));
+    if (matchedNotes.length === 0) return;
+    setDeleteConfirmNote(null);
+    setDeleteConfirmNotes(matchedNotes);
+  }, [notes]);
+
   const confirmDeleteNote = useCallback(() => {
+    if (deleteConfirmNotes && deleteConfirmNotes.length > 0) {
+      deleteNotesBulk(deleteConfirmNotes.map((n) => n.id));
+      setDeleteConfirmNotes(null);
+      return;
+    }
     if (!deleteConfirmNote) return;
     const noteId = deleteConfirmNote.id;
     deleteNote(noteId);
     setDeleteConfirmNote(null);
-    setEditingNote((current) => (current?.id === noteId ? null : current));
-  }, [deleteConfirmNote, deleteNote]);
+    setEditingNoteState((current) => (current?.id === noteId ? null : current));
+  }, [deleteConfirmNote, deleteConfirmNotes, deleteNote, deleteNotesBulk]);
 
   const cancelDeleteNote = useCallback(() => {
     setDeleteConfirmNote(null);
+    setDeleteConfirmNotes(null);
   }, []);
+
+  // Multi-select helpers
+  const toggleSelectionMode = useCallback(() => {
+    setIsSelectionMode((prev) => {
+      if (prev) {
+        setSelectedNoteIds([]);
+      }
+      return !prev;
+    });
+  }, []);
+
+  const exitSelectionMode = useCallback(() => {
+    setIsSelectionMode(false);
+    setSelectedNoteIds([]);
+  }, []);
+
+  const toggleNoteSelection = useCallback((id) => {
+    if (!id) return;
+    setIsSelectionMode(true);
+    setSelectedNoteIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  }, []);
+
+  const selectNotes = useCallback((ids) => {
+    if (!Array.isArray(ids)) return;
+    setIsSelectionMode(true);
+    setSelectedNoteIds(Array.from(new Set(ids)));
+  }, []);
+
+  const clearSelection = useCallback(() => {
+    setSelectedNoteIds([]);
+  }, []);
+
+  // Keep selectedNoteIds pruned if notes change
+  useEffect(() => {
+    if (selectedNoteIds.length === 0) return;
+    const existingIds = new Set(notes.map((n) => n.id));
+    const pruned = selectedNoteIds.filter((id) => existingIds.has(id));
+    if (pruned.length !== selectedNoteIds.length) {
+      setSelectedNoteIds(pruned);
+    }
+  }, [notes, selectedNoteIds]);
 
   // Undo delete
   const undoDelete = useCallback(() => {
@@ -585,58 +696,87 @@ export function NotesProvider({ children, projects = [], setProjects, registerOn
     }
   }, [notes, projects, setProjects]);
 
-  // Document Picture-in-Picture Mini Mode
-  const isPipSupported = typeof window !== 'undefined' && 'documentPictureInPicture' in window;
+  // Detached Desktop Sticky Window (standard popup window so it stays on desktop, not forced over other apps)
+  const isPipSupported = typeof window !== 'undefined';
 
-  const togglePipMode = useCallback(async () => {
+  useEffect(() => {
+    const closePipOnUnload = () => {
+      if (pipWindow && !pipWindow.closed) {
+        pipWindow.close();
+      }
+    };
+    window.addEventListener('beforeunload', closePipOnUnload);
+    return () => window.removeEventListener('beforeunload', closePipOnUnload);
+  }, [pipWindow]);
+
+  const togglePipMode = useCallback(() => {
     if (!isPipSupported) return;
 
-    if (pipWindow) {
+    if (pipWindow && !pipWindow.closed) {
       pipWindow.close();
       setPipWindow(null);
       return;
     }
 
     try {
-      const pip = await window.documentPictureInPicture.requestWindow({
-        width: 360,
-        height: 480,
-      });
+      const width = 380;
+      const height = 540;
+      const left = Math.max(0, (window.screen?.availWidth || 1200) - width - 36);
+      const top = 60;
+
+      const popup = window.open(
+        '',
+        'taskdock_desktop_pin',
+        `popup=yes,width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`
+      );
+
+      if (!popup) {
+        console.warn('Popup window was blocked by the browser.');
+        return;
+      }
+
+      popup.document.open();
+      popup.document.write(
+        '<!DOCTYPE html><html><head><title>TaskDock — Sticky Window</title></head><body></body></html>'
+      );
+      popup.document.close();
 
       Array.from(document.styleSheets).forEach((sheet) => {
         try {
           if (sheet.href) {
-            const link = document.createElement('link');
+            const link = popup.document.createElement('link');
             link.rel = 'stylesheet';
             link.href = sheet.href;
-            pip.document.head.appendChild(link);
+            popup.document.head.appendChild(link);
           } else if (sheet.cssRules) {
-            const style = document.createElement('style');
+            const style = popup.document.createElement('style');
             style.textContent = Array.from(sheet.cssRules)
               .map((rule) => rule.cssText)
               .join('\n');
-            pip.document.head.appendChild(style);
+            popup.document.head.appendChild(style);
           }
         } catch {
           if (sheet.href) {
-            const link = document.createElement('link');
+            const link = popup.document.createElement('link');
             link.rel = 'stylesheet';
             link.href = sheet.href;
-            pip.document.head.appendChild(link);
+            popup.document.head.appendChild(link);
           }
         }
       });
 
-      pip.document.title = 'TaskDock — Pin';
-      pip.document.documentElement.setAttribute('data-theme', theme);
+      popup.document.title = 'TaskDock — Sticky Window';
+      popup.document.documentElement.setAttribute('data-theme', theme);
 
-      pip.addEventListener('pagehide', () => {
-        setPipWindow(null);
-      });
+      const handleClose = () => {
+        setPipWindow((current) => (current === popup ? null : current));
+      };
+      popup.addEventListener('beforeunload', handleClose);
+      popup.addEventListener('pagehide', handleClose);
 
-      setPipWindow(pip);
+      setPipWindow(popup);
     } catch (err) {
-      console.error('Failed to open Document Picture-in-Picture window:', err);
+      console.error('Failed to open desktop sticky window:', err);
     }
   }, [isPipSupported, pipWindow, theme]);
 
@@ -671,10 +811,20 @@ export function NotesProvider({ children, projects = [], setProjects, registerOn
     addNote,
     updateNote,
     deleteNote,
+    deleteNotesBulk,
     deleteConfirmNote,
+    deleteConfirmNotes,
     requestDeleteNote,
+    requestBulkDeleteNotes,
     confirmDeleteNote,
     cancelDeleteNote,
+    isSelectionMode,
+    selectedNoteIds,
+    toggleSelectionMode,
+    exitSelectionMode,
+    toggleNoteSelection,
+    selectNotes,
+    clearSelection,
     undoDelete,
     undoItem,
     dismissUndo,
@@ -687,6 +837,11 @@ export function NotesProvider({ children, projects = [], setProjects, registerOn
     reorderNotes,
     editingNote,
     setEditingNote,
+    openNoteViewer,
+    noteModalMode,
+    setNoteModalMode,
+    isGuideOpen,
+    setIsGuideOpen,
     exportNotes,
     importNotes,
     isPipSupported,
